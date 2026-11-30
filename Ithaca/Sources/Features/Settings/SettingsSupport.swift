@@ -71,7 +71,9 @@ enum SettingsSupport {
     @MainActor
     static func libraryOrderSummary(_ plexService: PlexService) -> String {
         let count = plexService.libraryOrder.sections.count
-        return count == 0 ? "" : "\(count) Libraries"
+        guard count > 0 else { return "" }
+        let hidden = plexService.libraryOrder.hiddenSectionIdentities.count
+        return hidden == 0 ? "\(count) Libraries" : "\(count) Libraries, \(hidden) Hidden"
     }
 
     /// Names the server on a single-server account — the count would be noise

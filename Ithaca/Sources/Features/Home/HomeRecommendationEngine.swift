@@ -19,7 +19,7 @@ struct HomeRecommendationEngine {
     ) async throws -> [HomePersonalizedShelf] {
         guard itemsPerShelf > 0 else { return [] }
 
-        // Every connected server's sections, already in the account's order.
+        // Every connected server's visible sections, already in the account's order.
         // Shelves therefore span servers: a genre the user likes pulls from
         // wherever those titles happen to live.
         let libraries = try await plexService.ensureLibraryOrderLoaded()

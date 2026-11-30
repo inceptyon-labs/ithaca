@@ -844,6 +844,12 @@ in Ithaca. Read this with `docs/codebase-map.md`, `STYLE.md`, and `docs/data-and
   which is an
   account-level Plex setting rather than a Ithaca preference: the same order drives the
   Plex Web sidebar and the other Plex apps signed in as this user.
+- It also hides libraries: a hidden library is off Home, the Libraries tab and the
+  recommendation pools (`docs/data-and-plex.md` → hidden libraries). The shown
+  libraries are the reorderable "Order" section; hidden ones sit in a "Hidden"
+  section after it, in server order. iOS/iPadOS rows carry a Hide / Show button
+  (Show appends to the end of the order); tvOS position menus list every position
+  plus "Hidden". The Settings row summary counts hidden libraries.
 - A row carries its server name only when another library of the same type has the
   same title. The server name disambiguates; it is never decoration.
 - The screen lists **every** section, music and photo included, even

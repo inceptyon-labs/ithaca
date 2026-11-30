@@ -28,9 +28,9 @@ enum LibraryOrderArrangement {
     ///   connected, is skipped. On write it is kept only when its server did not
     ///   participate; a stale pin of a participating server is dropped.
     /// - Duplicate pins for one section: the first one wins.
-    /// - `isHidden` entries are *not* pinned to the front. Ithaca does not hide
-    ///   libraries, so a hidden library falls through to the tail block instead
-    ///   of disappearing (see `writeOrder`, which keeps it hidden on write).
+    /// - `isHidden` entries are *not* pinned to the front. A hidden library
+    ///   falls through to the tail block here; `hiddenIdentities` is what
+    ///   takes it off every screen but the Library Order editor.
     /// - Cloud provider entries (`machineIdentifier == "myPlex"`) are ignored
     ///   here; they are preserved on write.
     static func effectiveOrder(
@@ -62,6 +62,38 @@ enum LibraryOrderArrangement {
         }
 
         return placed + libraries.filter { !used.contains($0.id) }
+    }
+
+    /// `PlexLibrary.id` of every section the account hid (`isHidden` on its
+    /// entry). Ithaca leaves these out of Home, the library list and the
+    /// recommendation pools, the way Plex's own apps leave hidden libraries
+    /// off Home.
+    ///
+    /// A section is hidden only when it has a hidden entry and no visible one,
+    /// so a duplicate visible pin wins, as it does in `effectiveOrder`. A
+    /// section with no entry at all is shown: that is a library added since
+    /// the account last saved its sidebar, and an account that never
+    /// customized anything (or a blob that could not be read) hides nothing.
+    static func hiddenIdentities(
+        libraries: [PlexLibrary],
+        pinnedSources: [PlexPinnedSource],
+        machineIdentifiers: Set<String>
+    ) -> Set<String> {
+        guard !machineIdentifiers.isEmpty, !pinnedSources.isEmpty else { return [] }
+
+        let known = Set(libraries.map(\.id))
+        var hidden: Set<String> = []
+        var shown: Set<String> = []
+        for source in pinnedSources
+        where machineIdentifiers.contains(source.machineIdentifier) && source.isPMSLibrary {
+            guard let identity = identity(for: source), known.contains(identity) else { continue }
+            if source.isHidden {
+                hidden.insert(identity)
+            } else {
+                shown.insert(identity)
+            }
+        }
+        return hidden.subtracting(shown)
     }
 
     /// Splices the connected servers' freshly reordered entries back into the
@@ -107,14 +139,15 @@ enum LibraryOrderArrangement {
     /// guessed at: writing it under the wrong machine identifier would move a
     /// different server's library in every Plex client.
     ///
-    /// Hidden entries keep `isHidden` and are stable-moved to the end of the
-    /// block. That makes the write idempotent with `effectiveOrder`, which
-    /// already shows hidden libraries last: a library hidden in Plex Web still
-    /// appears in Ithaca, and dragging it into the middle of the list snaps back
-    /// to the end. Documented wart — do not force-unhide, that would silently
-    /// undo a choice the user made in another Plex client.
+    /// Every section in `hidden` is written with `isHidden` set and every other
+    /// one with it cleared, so `hidden` must carry the libraries hidden in
+    /// another Plex client too (the editor starts from `hiddenIdentities`), or
+    /// the write would show them again. Hidden entries are stable-moved to the
+    /// end of the block, which keeps the write idempotent with
+    /// `effectiveOrder`: hidden libraries sort after the visible ones there.
     static func writeOrder(
         userOrder: [PlexLibrary],
+        hidden: Set<String>,
         existing: [PlexPinnedSource],
         servers: [String: PlexServer]
     ) -> [PlexPinnedSource] {
@@ -131,11 +164,9 @@ enum LibraryOrderArrangement {
         for library in userOrder {
             guard let serverID = library.serverID, let server = servers[serverID] else { continue }
             guard seen.insert(library.id).inserted else { continue }
-            if let existingSource = existingByIdentity[library.id] {
-                mapped.append(existingSource.updatingTitle(library.title))
-            } else {
-                mapped.append(PlexPinnedSource.make(library: library, server: server))
-            }
+            let source = existingByIdentity[library.id]?.updatingTitle(library.title)
+                ?? PlexPinnedSource.make(library: library, server: server)
+            mapped.append(source.settingHidden(hidden.contains(library.id)))
         }
 
         return mapped.filter { !$0.isHidden } + mapped.filter(\.isHidden)

@@ -15,9 +15,10 @@ final class LibrariesViewModel {
     /// Read-through of the shared library-order store so every browsable list
     /// follows the order stored on the Plex account. Music and photo sections
     /// occupy slots in that order but are not browsable in Ithaca, so they are
-    /// filtered out here (and only here — the settings editor lists them).
+    /// filtered out here (and only here — the settings editor lists them), as
+    /// are the libraries the account hid.
     var libraries: [PlexLibrary] {
-        plexService.libraryOrder.orderedSections.filter { $0.libraryType != nil }
+        plexService.libraryOrder.visibleSections.filter { $0.libraryType != nil }
     }
 
     private(set) var isLoading = false

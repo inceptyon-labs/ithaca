@@ -431,6 +431,24 @@ same array: `sidebarSettings.pinnedSources`. Array position is the order.
   the server's own order). No entries at all means plain `/library/sections`
   order per server. The pairing must include the machine id: `directoryID` is a
   per-server counter, so keying on it alone aliases two servers' sections.
+- Hidden libraries (`LibraryOrderArrangement.hiddenIdentities`,
+  `LibraryOrderStore.hiddenSectionIdentities`): a section whose entry has
+  `isHidden` and which has no visible entry. `visibleSections` (what
+  `ensureLibraryOrderLoaded` returns) leaves them out, so the Libraries tab, Pick
+  Something, Describe It / taste recommendations and Home's personalized shelves
+  never read them, and Home drops their rows and their items from every other row,
+  Continue Watching included (`HomeHubArrangement.removingHiddenLibraries`), the
+  way Plex's own apps keep unpinned libraries off Home. A section with no entry
+  (added since the account last saved its sidebar) is shown, and an account with
+  no blob hides nothing, so a shared account that never customized its sidebar
+  (the App Review account) still sees everything. Search, downloads and lookups by
+  section (`orderedSections`) are not filtered.
+- Writing hidden: `writeOrder` takes the complete hidden set and sets or clears
+  `isHidden` on every listed entry (showing one also drops Plex's `hiddenAt`).
+  The editor starts from `hiddenSectionIdentities`, so a library hidden in another
+  Plex client stays hidden unless the user shows it. Whether current Plex Web
+  writes `isHidden` or removes the entry when it unpins has not been checked
+  against a real account; a removed entry reads as "no entry" and stays shown.
 - Merge on write (`LibraryOrderArrangement.merged(existing:reordered:machineIdentifiers:)`):
   the participating servers' entries collapse into **one** contiguous block placed
   where the first of them was — the user's order is one cross-server list, not one

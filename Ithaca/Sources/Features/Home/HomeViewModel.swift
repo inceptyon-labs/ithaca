@@ -496,9 +496,11 @@ final class HomeViewModel {
         }
     }
 
-    /// The profile and server set personalized shelves are built from.
+    /// The profile, server set and hidden libraries personalized shelves are
+    /// built from.
     private func currentPersonalizedShelvesKey() -> String {
-        "\(plexService.activeProfileID ?? "")|\(plexService.mergeServerIDs.joined(separator: ","))"
+        let hidden = plexService.libraryOrder.hiddenSectionIdentities.sorted().joined(separator: ",")
+        return "\(plexService.activeProfileID ?? "")|\(plexService.mergeServerIDs.joined(separator: ","))|\(hidden)"
     }
 
     /// Enabled servers the pool is still bringing up that this load did not fan
@@ -543,11 +545,17 @@ final class HomeViewModel {
         var continueWatchingByServer: [[PlexItem]] = []
         hubsByServer.reserveCapacity(payloads.count)
         continueWatchingByServer.reserveCapacity(payloads.count)
+        // Libraries the account hid stay off Home, Continue Watching included.
+        let hiddenLibraries = plexService.libraryOrder.hiddenSectionIdentities
+        let libraries = plexService.libraryOrder.sections
 
         for payload in payloads {
             hubsByServer.append((payload?.hubs ?? []).filter { !shouldHideHomeHub($0) })
             continueWatchingByServer.append(
-                (payload?.continueWatching ?? []).filter { !shouldHideHomeItem($0) }
+                (payload?.continueWatching ?? []).filter {
+                    !shouldHideHomeItem($0)
+                        && !HomeHubArrangement.isInHiddenLibrary($0, hidden: hiddenLibraries)
+                }
             )
         }
 
@@ -558,9 +566,13 @@ final class HomeViewModel {
 
         return (
             HomeHubArrangement.arrange(
-                hubs: mergedHubs.hubs,
+                hubs: HomeHubArrangement.removingHiddenLibraries(
+                    from: mergedHubs.hubs,
+                    hidden: hiddenLibraries,
+                    libraries: libraries
+                ),
                 libraryOrder: libraryOrderIdentities(),
-                libraries: plexService.libraryOrder.sections
+                libraries: libraries
             ),
             mergedContinueWatching.items
         )

@@ -354,13 +354,14 @@ final class TasteRecommender {
 
     /// Whose library, on which servers, with which ratings. A rating or a
     /// watched mark sent from the app bumps `tasteRevision`, so the next pass
-    /// starts over.
+    /// starts over. Hiding or showing a library changes what is read.
     private var catalogKey: String? {
         guard let profileID = plexService.activeProfileID else { return nil }
         return [
             profileID,
             plexService.mergeServerIDs.joined(separator: ","),
             String(plexService.tasteRevision),
+            plexService.libraryOrder.hiddenSectionIdentities.sorted().joined(separator: ","),
         ].joined(separator: "|")
     }
 

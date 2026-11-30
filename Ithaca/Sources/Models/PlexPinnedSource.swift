@@ -80,8 +80,9 @@ struct PlexPinnedSource: Sendable, Hashable, Identifiable {
     }
 
     /// Builds the entry Plex Web would create for a library that has never been
-    /// pinned. Only used when the user reorders a section that is missing from
-    /// the blob (fresh account, or a library added after the last sync).
+    /// pinned. Only used when the user reorders or hides a section that is
+    /// missing from the blob (fresh account, or a library added after the last
+    /// sync).
     static func make(library: PlexLibrary, server: PlexServer) -> PlexPinnedSource {
         // `PlexLibrary.type` is "movie" for Other Videos sections too, so the
         // resolved library type decides between "movies" and "videos".
@@ -165,6 +166,28 @@ struct PlexPinnedSource: Sendable, Hashable, Identifiable {
             directoryID: directoryID,
             title: newTitle,
             isHidden: isHidden,
+            raw: updatedRaw
+        )
+    }
+
+    /// Returns the same entry hidden or shown, leaving every other raw field
+    /// untouched. Showing an entry also drops Plex's `hiddenAt` timestamp, so a
+    /// visible entry never carries a stale one.
+    func settingHidden(_ hidden: Bool) -> PlexPinnedSource {
+        guard isHidden != hidden, raw.objectValue != nil else { return self }
+        var updatedRaw = raw
+        updatedRaw["isHidden"] = .bool(hidden)
+        if !hidden {
+            updatedRaw["hiddenAt"] = nil
+        }
+        return PlexPinnedSource(
+            key: key,
+            sourceType: sourceType,
+            machineIdentifier: machineIdentifier,
+            providerIdentifier: providerIdentifier,
+            directoryID: directoryID,
+            title: title,
+            isHidden: hidden,
             raw: updatedRaw
         )
     }

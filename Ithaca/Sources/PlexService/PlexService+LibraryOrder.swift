@@ -42,7 +42,9 @@ extension PlexService {
 
     /// Loads `/library/sections` from every connected server and the plex.tv
     /// experience blob, all in parallel, once per `(serverIDs|profileID)`.
-    /// Concurrent callers share the same in-flight request set.
+    /// Concurrent callers share the same in-flight request set. Returns the
+    /// visible sections (`LibraryOrderStore.visibleSections`): the libraries
+    /// the account hid are left out.
     ///
     /// Each server's sections are committed the moment they arrive, so the
     /// library list paints from the first server instead of the slowest. Throws
@@ -54,7 +56,7 @@ extension PlexService {
         let identity = libraryOrderCacheIdentity
 
         if !force, libraryOrder.state == .loaded, libraryOrder.matchesCacheIdentity(identity) {
-            return libraryOrder.orderedSections
+            return libraryOrder.visibleSections
         }
 
         if !force, let existing = libraryOrder.loadTask {
@@ -95,14 +97,16 @@ extension PlexService {
     ///
     /// `ordered` must be EVERY section of every connected server in the new
     /// order, including sections Ithaca cannot browse (music, photos) — anything
-    /// left out would lose its pin. A server with no section in `ordered` is
+    /// left out would lose its pin. `hidden` is the complete set of sections to
+    /// write as hidden; any other section in `ordered` is written visible.
+    /// A server with no section in `ordered` is
     /// left untouched. Writes are serialized; each one re-reads the blob first
     /// and never writes from cache.
     ///
     /// `profileID` is the profile the order was edited under. A write that
     /// runs after a Plex Home switch is dropped instead of landing in the
     /// other member's account.
-    func reorderLibraries(_ ordered: [PlexLibrary], profileID: String?) async throws {
+    func reorderLibraries(_ ordered: [PlexLibrary], hidden: Set<String>, profileID: String?) async throws {
         let previous = libraryOrder.writeTask
 
         let task = Task { @MainActor [weak self] () throws -> Void in
@@ -110,7 +114,7 @@ extension PlexService {
             // not skip the queue for the next one.
             _ = await previous?.result
             guard let self else { return }
-            try await self.performLibraryReorder(ordered, profileID: profileID)
+            try await self.performLibraryReorder(ordered, hidden: hidden, profileID: profileID)
         }
         libraryOrder.writeTask = task
 
@@ -181,7 +185,7 @@ extension PlexService {
         }
 
         libraryOrder.finishLoading(experience: experience, identity: identity)
-        return libraryOrder.orderedSections
+        return libraryOrder.visibleSections
     }
 
     /// nil = the blob could not be read at all (transport/auth). An empty but
@@ -267,7 +271,11 @@ extension PlexService {
 
     // MARK: - Write
 
-    private func performLibraryReorder(_ ordered: [PlexLibrary], profileID: String?) async throws {
+    private func performLibraryReorder(
+        _ ordered: [PlexLibrary],
+        hidden: Set<String>,
+        profileID: String?
+    ) async throws {
         guard activeProfileID == profileID else {
             plexAuthLogger.notice("Library order: dropped a write queued before a profile switch")
             throw CancellationError()
@@ -304,6 +312,7 @@ extension PlexService {
         let existing = libraryOrder.pinnedSources
         let reordered = LibraryOrderArrangement.writeOrder(
             userOrder: ordered,
+            hidden: hidden,
             existing: existing,
             servers: servers
         )

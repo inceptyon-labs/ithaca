@@ -7,7 +7,8 @@ import Foundation
 /// `pinnedSources` list from plex.tv, and combines them into the effective
 /// order every screen in Ithaca uses. `PlexService+LibraryOrder` owns all
 /// networking and is the only thing allowed to mutate the store; everything
-/// else reads `orderedSections` / `orderedSectionIdentities`.
+/// else reads `visibleSections`, `orderedSections` / `orderedSectionIdentities`
+/// and `hiddenSectionIdentities`.
 ///
 /// The cache is keyed by `"<connected serverIDs in priority order>|<profileID>"`:
 /// the pinned list is per Plex account *token* (Plex Home members each have
@@ -100,6 +101,26 @@ final class LibraryOrderStore {
     /// `PlexLibrary.id` (`"<serverID>|<key>"`) in effective order.
     var orderedSectionIdentities: [String] {
         orderedSections.map(\.id)
+    }
+
+    /// `PlexLibrary.id` of the sections the account hid. See
+    /// `LibraryOrderArrangement.hiddenIdentities`.
+    var hiddenSectionIdentities: Set<String> {
+        LibraryOrderArrangement.hiddenIdentities(
+            libraries: sections,
+            pinnedSources: pinnedSources,
+            machineIdentifiers: machineIdentifiers
+        )
+    }
+
+    /// `orderedSections` without the hidden ones: what the library list, Home
+    /// and the recommendation pools draw from. Only the Library Order editor
+    /// (which has to list everything) and lookups by section use
+    /// `orderedSections` directly.
+    var visibleSections: [PlexLibrary] {
+        let hidden = hiddenSectionIdentities
+        guard !hidden.isEmpty else { return orderedSections }
+        return orderedSections.filter { !hidden.contains($0.id) }
     }
 
     /// Drops everything cached. Called whenever the connected servers or the

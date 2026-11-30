@@ -1,7 +1,9 @@
 import SwiftUI
 
-/// Reorders the connected server's libraries. The order is an account-level Plex
-/// setting, so it also drives the sidebar in Plex Web and the other Plex apps.
+/// Reorders the connected servers' libraries and hides the ones the user does
+/// not want on Home or in the library list. Both are account-level Plex
+/// settings (the sidebar's pinned sources), so they also drive the sidebar in
+/// Plex Web and the other Plex apps.
 ///
 /// This view owns the view model and its load/error states for both platforms;
 /// the editors differ because the input models do. iOS/iPadOS use native list
@@ -76,15 +78,11 @@ struct LibraryOrderSettingsView: View {
     private func iosEditor(_ viewModel: LibraryOrderSettingsViewModel) -> some View {
         List {
             Section {
-                ForEach(viewModel.libraries) { library in
-                    Label(
-                        viewModel.displayTitle(for: library),
-                        systemImage: Self.iconName(for: library)
-                    )
-                    .foregroundStyle(Color.ithacaTextPrimary)
+                ForEach(viewModel.shownLibraries) { library in
+                    iosRow(viewModel, library: library, isHidden: false)
                 }
                 .onMove { offsets, destination in
-                    viewModel.move(fromOffsets: offsets, toOffset: destination)
+                    viewModel.moveShown(fromOffsets: offsets, toOffset: destination)
                 }
             } header: {
                 HStack {
@@ -98,10 +96,22 @@ struct LibraryOrderSettingsView: View {
                     }
                 }
             } footer: {
-                Text("Drag to set the order of your libraries. The order is saved to your Plex account, so other Plex apps use it too.")
+                Text("Drag to set the order of your libraries. Hidden libraries stay off Home and the library list. Both are saved to your Plex account, so other Plex apps use them too.")
                     .foregroundStyle(Color.ithacaTextSecondary)
             }
             .listRowBackground(Color.ithacaSurface)
+
+            if !viewModel.hiddenLibraries.isEmpty {
+                Section {
+                    ForEach(viewModel.hiddenLibraries) { library in
+                        iosRow(viewModel, library: library, isHidden: true)
+                    }
+                } header: {
+                    Text("Hidden")
+                        .foregroundStyle(Color.ithacaTextSecondary)
+                }
+                .listRowBackground(Color.ithacaSurface)
+            }
 
             if let saveError = viewModel.saveError {
                 Section {
@@ -117,6 +127,27 @@ struct LibraryOrderSettingsView: View {
             EditButton()
         }
     }
+
+    private func iosRow(
+        _ viewModel: LibraryOrderSettingsViewModel,
+        library: PlexLibrary,
+        isHidden: Bool
+    ) -> some View {
+        HStack {
+            Label(
+                viewModel.displayTitle(for: library),
+                systemImage: Self.iconName(for: library)
+            )
+            .foregroundStyle(isHidden ? Color.ithacaTextSecondary : Color.ithacaTextPrimary)
+
+            Spacer()
+
+            Button(isHidden ? "Show" : "Hide") {
+                viewModel.setHidden(library, !isHidden)
+            }
+            .buttonStyle(.borderless)
+        }
+    }
     #endif
 
     // MARK: - tvOS
@@ -127,23 +158,14 @@ struct LibraryOrderSettingsView: View {
             VStack(alignment: .leading, spacing: TVSettingsMetrics.sectionSpacing) {
                 TVSettingsSection(
                     title: "Order",
-                    footer: "Choose the position of each library. The order is saved to your Plex account, so other Plex apps use it too."
+                    footer: "Choose the position of each library, or hide it from Home and the library list. Both are saved to your Plex account, so other Plex apps use them too."
                 ) {
-                    // Keyed on the library's own id (`serverID|key`); `key` alone
-                    // repeats across servers.
-                    ForEach(Array(viewModel.libraries.enumerated()), id: \.element.id) { index, library in
-                        if index > 0 {
-                            tvRowDivider
-                        }
+                    tvRows(viewModel, libraries: viewModel.shownLibraries)
+                }
 
-                        TVSettingsMenuRow(
-                            title: viewModel.displayTitle(for: library),
-                            options: Array(viewModel.libraries.indices),
-                            selection: positionBinding(viewModel, for: library),
-                            selectedTitle: LibraryOrderPositionName.label(for: index)
-                        ) {
-                            LibraryOrderPositionName.label(for: $0)
-                        }
+                if !viewModel.hiddenLibraries.isEmpty {
+                    TVSettingsSection(title: "Hidden") {
+                        tvRows(viewModel, libraries: viewModel.hiddenLibraries)
                     }
                 }
 
@@ -168,12 +190,34 @@ struct LibraryOrderSettingsView: View {
             .frame(height: 1)
     }
 
-    private func positionBinding(
+    private func tvRows(
+        _ viewModel: LibraryOrderSettingsViewModel,
+        libraries: [PlexLibrary]
+    ) -> some View {
+        // Keyed on the library's own id (`serverID|key`); `key` alone
+        // repeats across servers.
+        ForEach(Array(libraries.enumerated()), id: \.element.id) { index, library in
+            if index > 0 {
+                tvRowDivider
+            }
+
+            TVSettingsMenuRow(
+                title: viewModel.displayTitle(for: library),
+                options: viewModel.slots(for: library),
+                selection: slotBinding(viewModel, for: library),
+                selectedTitle: LibraryOrderPositionName.label(for: viewModel.slot(of: library))
+            ) {
+                LibraryOrderPositionName.label(for: $0)
+            }
+        }
+    }
+
+    private func slotBinding(
         _ viewModel: LibraryOrderSettingsViewModel,
         for library: PlexLibrary
-    ) -> Binding<Int> {
+    ) -> Binding<LibraryOrderSettingsViewModel.LibrarySlot> {
         Binding(
-            get: { viewModel.position(of: library) },
+            get: { viewModel.slot(of: library) },
             set: { viewModel.move(library, to: $0) }
         )
     }
@@ -212,8 +256,13 @@ private enum LibraryOrderPositionName {
         return formatter
     }()
 
-    static func label(for index: Int) -> String {
-        formatter.string(from: NSNumber(value: index + 1)) ?? "\(index + 1)"
+    static func label(for slot: LibraryOrderSettingsViewModel.LibrarySlot) -> String {
+        switch slot {
+        case .position(let index):
+            formatter.string(from: NSNumber(value: index + 1)) ?? "\(index + 1)"
+        case .hidden:
+            "Hidden"
+        }
     }
 }
 #endif

@@ -23,7 +23,8 @@ struct PickSomethingEngine {
     private let wholeLibraryLimit = 150
     private let windowsPerLibrary = 2
 
-    /// Every connected server's movie and show sections, in the account's order.
+    /// Every connected server's movie and show sections, in the account's order,
+    /// without the ones the account hid.
     func libraries() async throws -> [PlexLibrary] {
         try await plexService.ensureLibraryOrderLoaded()
             .filter { $0.libraryType == .movie || $0.libraryType == .show }

@@ -10,7 +10,7 @@ struct PickSomethingHomeRow: View {
     /// Whether the row renders. tvOS Home mirrors it to pick the shelf the
     /// hero's down-press lands on.
     static func isShown(in plexService: PlexService, preferences: UserPreferences) -> Bool {
-        preferences.showsPickSomethingOnHome && plexService.libraryOrder.orderedSections.contains {
+        preferences.showsPickSomethingOnHome && plexService.libraryOrder.visibleSections.contains {
             $0.libraryType == .movie || $0.libraryType == .show
         }
     }

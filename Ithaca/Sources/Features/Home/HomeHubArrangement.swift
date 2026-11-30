@@ -57,6 +57,39 @@ enum HomeHubArrangement {
         return global + buckets.flatMap { $0 } + unknown
     }
 
+    /// Takes the libraries the account hid off Home, as Plex's own apps do.
+    /// `hidden` holds `PlexLibrary.id`s (`LibraryOrderStore.hiddenSectionIdentities`).
+    ///
+    /// Items from a hidden section leave every row, merged and global rows
+    /// included, and a row left with nothing goes. A row whose items carry no
+    /// section but which is scoped to a hidden library goes as a whole.
+    static func removingHiddenLibraries(
+        from hubs: [PlexHub],
+        hidden: Set<String>,
+        libraries: [PlexLibrary] = []
+    ) -> [PlexHub] {
+        guard !hidden.isEmpty else { return hubs }
+
+        return hubs.compactMap { hub in
+            let items = hub.items.filter { !isInHiddenLibrary($0, hidden: hidden) }
+            if items.count < hub.items.count {
+                return items.isEmpty ? nil : hub.replacingItems(items)
+            }
+            if let libraryID = libraryID(for: hub, libraries: libraries), hidden.contains(libraryID) {
+                return nil
+            }
+            return hub
+        }
+    }
+
+    /// True when `item` comes from a section in `hidden`.
+    static func isInHiddenLibrary(_ item: PlexItem, hidden: Set<String>) -> Bool {
+        guard !hidden.isEmpty,
+              let serverID = item.serverID,
+              let sectionID = item.librarySectionID else { return false }
+        return hidden.contains("\(serverID)|\(sectionID)")
+    }
+
     /// Prefer Plex's section metadata. For unscoped library rows, inspect only
     /// the representative server's items: merged rows can contain other servers'
     /// section keys. Never guess between several libraries of the same type.

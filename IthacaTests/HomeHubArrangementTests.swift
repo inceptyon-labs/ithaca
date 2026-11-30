@@ -72,6 +72,19 @@ struct HomeHubArrangementTests {
         #expect(HomeHubArrangement.arrange(hubs: [merged, tv], libraryOrder: order).map(\.title) == ["tv", "movies"])
     }
 
+    @Test("Hidden libraries leave Home: their rows, and their items in shared rows")
+    func hiddenLibraries() throws {
+        let movies = try hub("movies", section: 1, items: [item(section: 1)])
+        let scoped = try hub("scoped", section: 1)
+        let tv = try hub("tv", section: 2, items: [item(section: 2)])
+        let global = try hub("continue", identifier: "home.continue", items: [item(section: 1), item(section: 2)])
+        let result = HomeHubArrangement.removingHiddenLibraries(from: [movies, scoped, tv, global], hidden: ["a|1"])
+        #expect(result.map(\.title) == ["tv", "continue"])
+        #expect(result.last?.items.count == 1)
+        // The same section key on another server is a different library.
+        #expect(HomeHubArrangement.removingHiddenLibraries(from: [movies], hidden: ["b|1"]) == [movies])
+    }
+
     private func item(section: Any) -> [String: Any] {
         ["ratingKey": UUID().uuidString, "key": "/library/metadata/1", "type": "movie", "title": "Movie", "librarySectionID": section]
     }
