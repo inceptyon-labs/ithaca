@@ -4,6 +4,11 @@ What changed in each App Store release of Ithaca. TestFlight builds in between a
 
 ## [Unreleased]
 
+## [1.0.2] - 2026-11-29
+
+### Added
+- Hide libraries from Home, the Libraries tab and recommendations, set from Library Order
+
 ## [1.0.1] - 2026-11-23
 
 ### Added
