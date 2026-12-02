@@ -61,6 +61,7 @@ extension PlaybackCoordinator {
         subtitleStreamID: Int?,
         convertsAudio: Bool = false,
         persistsAudioSelection: Bool = true,
+        forcesSelectionWrite: Bool = false,
         sessionIdentifier: String,
         serverID: String?
     ) async -> SpatialAudioRemux? {
@@ -170,7 +171,11 @@ extension PlaybackCoordinator {
         let selectedSubtitleID = part.streams.first { $0.streamType == .subtitle && ($0.isSelected ?? false) }?.id
         // An automatic startup pick is not written back: it may be the
         // remux-constrained one, and the owner's other clients share this part.
-        if (persistsAudioSelection && selectedAudioID != audioStreamID) || selectedSubtitleID != subtitleStreamID {
+        // `part` was read before playback started, so its selection is stale
+        // after any write since; a viewer's change is always written.
+        if forcesSelectionWrite
+            || (persistsAudioSelection && selectedAudioID != audioStreamID)
+            || selectedSubtitleID != subtitleStreamID {
             do {
                 try await plexService.selectStreams(
                     partID: part.id,
@@ -347,6 +352,7 @@ extension PlaybackCoordinator {
             audioStreamID: audioStreamID,
             subtitleStreamID: subtitleStreamID,
             convertsAudio: keepsAudioConversion || PlayerViewModel.isLocallyUndecodableAudioCodec(audioCodec),
+            forcesSelectionWrite: true,
             sessionIdentifier: playbackSessionID,
             serverID: requestServerID
         )

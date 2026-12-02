@@ -989,6 +989,13 @@ so the whole live HUD is derived from one instant.
   `PlayerViewModel.normalizedLanguageCode`. Do not compare raw stream codes to
   preference codes. Romanian audio and subtitle defaults live in `CommonLanguage`
   with the other picker languages.
+- The subtitle last picked is saved on the Plex part (`selectStreams`) and
+  starts the next play: `preferredSubtitleStreamID` and
+  `PlayerViewModel.preferredSubtitleTrack` return the part's selected subtitle
+  before the language / Forced Only preference. Plex cannot tell Off from never
+  chosen, so Off does not carry over. A remux rebuilt for a viewer's track change
+  always writes the selection (`forcesSelectionWrite`); the part held by the
+  session is from before playback and its `isSelected` is stale after any write.
 - Subtitle engines retain the requested selection separately from the reported
   selection, including an explicit Off choice. Same-source stall recovery must
   restore that intent: the view model's one-shot automatic selection has already

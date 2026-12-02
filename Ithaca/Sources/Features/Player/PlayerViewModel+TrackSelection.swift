@@ -375,6 +375,14 @@ extension PlayerViewModel {
     }
 
     func preferredSubtitleTrack() -> SubtitleTrack? {
+        // The subtitle last picked is saved on the Plex part and outranks the
+        // language preference, as in `preferredSubtitleStreamID`.
+        if let saved = sourcePart?.streams.first(where: { $0.streamType == .subtitle && ($0.isSelected ?? false) }),
+           let track = automaticallySelectableSubtitleTracks.first(where: { $0.plexStreamID == saved.id })
+            ?? bestMatchingSubtitleTrack(for: saved),
+           !track.requiresEngineSwitch {
+            return track
+        }
         if subtitleForcedOnly {
             let forcedTracks = automaticallySelectableSubtitleTracks.filter {
                 $0.isForced || Self.containsForcedMarker($0.displayTitle)
@@ -965,6 +973,11 @@ extension PlayerViewModel {
         forcedOnly: Bool
     ) -> Int? {
         guard let part else { return nil }
+        // The subtitle the viewer last picked is saved on the Plex part: it
+        // outranks the language preference.
+        if let saved = part.streams.first(where: { $0.streamType == .subtitle && ($0.isSelected ?? false) }) {
+            return saved.id
+        }
         let tracks = part.streams
             .filter { $0.streamType == .subtitle }
             .map(SubtitleTrack.init(stream:))
