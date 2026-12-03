@@ -20,6 +20,8 @@ struct MainTabView: View {
     @State private var downloadsPath = NavigationPath()
     @State private var discoverPath = NavigationPath()
     @State private var searchPath = NavigationPath()
+    /// The last Siri search this view navigated for, so each opens once.
+    @State private var openedSearchRequestID: UUID?
     @State private var settingsPath = NavigationPath()
     @State private var morePath = NavigationPath()
     @State private var pickSomethingPath = NavigationPath()
@@ -165,8 +167,16 @@ struct MainTabView: View {
             }
             // A request made during playback waits for the player to close.
             .onChange(of: playback.showPlayer) { _, isShown in
-                guard !isShown, PickSomethingLauncher.shared.pending != nil else { return }
-                openPendingPickSomething()
+                guard !isShown else { return }
+                if PickSomethingLauncher.shared.pending != nil {
+                    openPendingPickSomething()
+                }
+                openPendingSearch()
+            }
+            // Siri's "Search Ithaca for …" opens Search with the words in.
+            .onChange(of: SearchLauncher.shared.pending, initial: true) { _, request in
+                guard request != nil else { return }
+                openPendingSearch()
             }
             #if os(iOS)
             // A tapped "it's here" notification opens the title in Home. A cold
@@ -194,11 +204,33 @@ struct MainTabView: View {
         // Replacing Home's stack behind the full-screen player would lose the
         // page playback started from.
         guard !playback.showPlayer,
-              let kind = PickSomethingLauncher.shared.consume() else { return }
+              let request = PickSomethingLauncher.shared.consume() else { return }
         if selectedTab != .home {
             activate(.home)
         }
-        homePath = NavigationPath([AppNavigationRoute.pickSomething(kind)])
+        let route: AppNavigationRoute = request.description.map(AppNavigationRoute.describeIt)
+            ?? .pickSomething(request.kind)
+        homePath = NavigationPath([route])
+    }
+
+    /// Siri's "Search Ithaca for …": the Search tab where there is one, else
+    /// Search pushed on Home (iPhone). The search screen fills in the query
+    /// itself (`SearchLauncher`).
+    private func openPendingSearch() {
+        guard !playback.showPlayer,
+              let request = SearchLauncher.shared.pending,
+              request.id != openedSearchRequestID else { return }
+        openedSearchRequestID = request.id
+        guard request.isFresh() else { return }
+        if availableTabs.contains(.search) {
+            activate(.search)
+            setPath(NavigationPath(), for: .search)
+        } else {
+            if selectedTab != .home {
+                activate(.home)
+            }
+            homePath = NavigationPath([AppNavigationRoute.search])
+        }
     }
 
     #if os(iOS)

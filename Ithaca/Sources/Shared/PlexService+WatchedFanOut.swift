@@ -43,4 +43,21 @@ extension PlexService {
             }
         }
     }
+
+    /// Removes an item from Continue Watching on every connected server that
+    /// holds a copy. The row shows one copy of a title that may be in progress
+    /// on several servers; dismissing it is about the content, so a copy left
+    /// behind would bring it back from another server on the next load. Every
+    /// copy is tried, and the first failure is thrown afterwards.
+    func removeFromContinueWatchingAcrossServers(id: PlexItemID) async throws {
+        var failure: (any Error)?
+        for target in alternates.instances(of: id) where pool.connection(for: target.serverID) != nil {
+            do {
+                try await removeFromContinueWatching(ratingKey: target.ratingKey, serverID: target.serverID)
+            } catch {
+                failure = failure ?? error
+            }
+        }
+        if let failure { throw failure }
+    }
 }

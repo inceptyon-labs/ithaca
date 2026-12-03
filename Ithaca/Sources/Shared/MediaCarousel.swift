@@ -35,6 +35,12 @@ struct MediaCarousel<Content: View>: View {
             .scrollClipDisabled()
             #endif
             .carouselLeadingFocusLock(leadingInset: horizontalPadding)
+            #if os(tvOS)
+            // The row is a target across the whole width, so Up or Down from
+            // any card reaches it even when its cards sit off to one side (a
+            // one-card Continue Watching above a full row).
+            .focusSection()
+            #endif
         }
     }
 }

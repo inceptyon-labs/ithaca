@@ -258,7 +258,10 @@ struct LibraryRecommendationsView: View {
                     Task { await viewModel.setWatched(false, for: item) }
                 },
                 detailsRoute: AppNavigationRoute.destination(for: item),
-                detailsLabel: detailsLabel(for: item)
+                detailsLabel: detailsLabel(for: item),
+                onRemoveFromContinueWatching: {
+                    Task { await viewModel.removeFromContinueWatching(item) }
+                }
             )
         }
     }

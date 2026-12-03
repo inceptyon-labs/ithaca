@@ -307,6 +307,7 @@
 		7C03AD398E49122C3FEB5E90 /* SmartDownloadsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = BECD2846A683CB8C71BF6938 /* SmartDownloadsTests.swift */; };
 		7C22F7740170369CAD6E2493 /* DolbyVision7PlaylistTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C68C64BB62054E7B2237998B /* DolbyVision7PlaylistTests.swift */; };
 		7C332300117D885907AA2C22 /* DetailSharedViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = D72DACB32DD767E2A0B92E79 /* DetailSharedViews.swift */; };
+		7C65DB510C5032C0E9EAC455 /* SearchLauncher.swift in Sources */ = {isa = PBXBuildFile; fileRef = B3ECD0D3E3D76769ADDF86E9 /* SearchLauncher.swift */; };
 		7C67690DE2C7E25F087EC643 /* ContentProvider.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8EE655F7D76B816C4F04499D /* ContentProvider.swift */; };
 		7D0BC8705DD2547F4E51E6E6 /* CircularProgressView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E7C1200A37858CB3EEA2D437 /* CircularProgressView.swift */; };
 		7E4F5AE6883B3343DB33146F /* DetailSharedViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = D72DACB32DD767E2A0B92E79 /* DetailSharedViews.swift */; };
@@ -327,6 +328,7 @@
 		83DAFC24A00AC6EFFB56A22F /* PlexLibraryCollection.swift in Sources */ = {isa = PBXBuildFile; fileRef = 48F0314B22793ECCE53EEAB7 /* PlexLibraryCollection.swift */; };
 		84AF3BEF584B32E7C6DBA129 /* PlayerLoadingView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1ADB8140C26BE1AC7B946EF /* PlayerLoadingView.swift */; };
 		84B98ED797D9595909C0F75E /* DescribeItRanker.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7FA83556B183EFCD1CB7124B /* DescribeItRanker.swift */; };
+		84B99306893F687C69B87DB5 /* SearchLauncher.swift in Sources */ = {isa = PBXBuildFile; fileRef = B3ECD0D3E3D76769ADDF86E9 /* SearchLauncher.swift */; };
 		854782D4D489D60745EFA271 /* LibraryOrderStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = E36FB550131CEAACCC73821B /* LibraryOrderStore.swift */; };
 		855E3D72B7CE4E8752B2F76B /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = FFF6C0938E9EE28C2F298970 /* Assets.xcassets */; };
 		861DB123D3EF3DDBDE35F47C /* TrueHDAudioRoutingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 66E15F7F2EC490B6795333FC /* TrueHDAudioRoutingTests.swift */; };
@@ -905,6 +907,7 @@
 		B2D4567C8803D7292E17C9AA /* PlexLibrary.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlexLibrary.swift; sourceTree = "<group>"; };
 		B2F6D4D00C0A52A16F7D0E7C /* HomeServerFinder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeServerFinder.swift; sourceTree = "<group>"; };
 		B3ECC60ACBB111F917B60146 /* HomeFirstPaintGate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeFirstPaintGate.swift; sourceTree = "<group>"; };
+		B3ECD0D3E3D76769ADDF86E9 /* SearchLauncher.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SearchLauncher.swift; sourceTree = "<group>"; };
 		B4CEDB18432F5B0753A27FEC /* PlaybackCoordinator+UpNext.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "PlaybackCoordinator+UpNext.swift"; sourceTree = "<group>"; };
 		B52C2B0D2B905855E9ED8FC2 /* PlexMediaPartDecodingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlexMediaPartDecodingTests.swift; sourceTree = "<group>"; };
 		B55B8F8BE04ACDDEF3DA6FD8 /* ImageSubtitleTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ImageSubtitleTests.swift; sourceTree = "<group>"; };
@@ -1348,6 +1351,7 @@
 		8D910BA02E5F6FEC926D54D5 /* Search */ = {
 			isa = PBXGroup;
 			children = (
+				B3ECD0D3E3D76769ADDF86E9 /* SearchLauncher.swift */,
 				D82001D8A11D61533E7C59F5 /* SearchMediaResult.swift */,
 				5376FFD8F2B03A379EDD9539 /* SearchView.swift */,
 				0E138BDA394225779E9AFED6 /* SearchViewModel.swift */,
@@ -2037,6 +2041,7 @@
 				0D707E3FFA857942E4D1C3CC /* RemuxHLSLoader.swift in Sources */,
 				F0B950CE4B6CCD97BE10A59B /* ReviewScores.swift in Sources */,
 				9E7AB8FB9E644C13049C38CC /* ScreenshotMode.swift in Sources */,
+				7C65DB510C5032C0E9EAC455 /* SearchLauncher.swift in Sources */,
 				417A9B79CB863E3000CD0378 /* SearchMediaResult.swift in Sources */,
 				71D6E56361AD39E127A60A0D /* SearchMerge.swift in Sources */,
 				D9B56FC60108509ED18A153B /* SearchView.swift in Sources */,
@@ -2395,6 +2400,7 @@
 				43A2E2F1F703B4B5359AE41D /* RemuxHLSLoader.swift in Sources */,
 				30436F445F51D965C9716FEC /* ReviewScores.swift in Sources */,
 				64C6A7CC2B6DBB1399CF4F8A /* ScreenshotMode.swift in Sources */,
+				84B99306893F687C69B87DB5 /* SearchLauncher.swift in Sources */,
 				9081F0A4B49E9A6E4AB606A3 /* SearchMediaResult.swift in Sources */,
 				0842F1B077BDFCDD1A4C0B92 /* SearchMerge.swift in Sources */,
 				49C1898F5E84B64B7D268BD4 /* SearchView.swift in Sources */,

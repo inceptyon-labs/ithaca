@@ -886,7 +886,7 @@ struct HomeTVView: View {
     private func requestHeroPrimaryFocusIfNeeded(hasHeroItems: Bool) async {
         // Home appears as the tab bar passes over it; taking focus then would
         // pull it out of the bar mid-browse.
-        guard hasHeroItems, tabBarState?.hasFocus != true else { return }
+        guard hasHeroItems, tabBarState?.isBrowsing != true else { return }
 
         cancelHeroExit()
         isReturningToHero = true

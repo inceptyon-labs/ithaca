@@ -13,6 +13,8 @@ entitlement, no Intents extension and no permission prompt.
 | `PlayInIthacaIntent` (`PlayVideoIntent`, a system intent) | Siri's own "play *video* in *app*" | Siri passes the spoken text as `term`; Ithaca searches Plex. |
 | `PlayInIthacaIntent` (App Shortcut) | "Play/Watch something in/on Ithaca", "Find something to watch in Ithaca" | Siri asks "What would you like to watch?" and Ithaca searches the free-form answer. |
 | `PickSomethingIntent` (App Shortcut) | "Pick a movie/show in/on Ithaca", "Help me pick a movie in Ithaca", "Pick something to watch in Ithaca", "What should I/we watch in Ithaca" | No title. `kind` is an `AppEnum` (`PickSomethingKind`, default movie); the intent opens Pick Something on Home. |
+| `DescribeItIntent` (App Shortcut) | "Ask Ithaca for something to watch / a movie / a show", "Describe something to watch in Ithaca", "Describe It in Ithaca" | Siri asks "What are you in the mood for?" (App Shortcut phrases can't carry free text). Opens Pick Something on Home (`AppNavigationRoute.describeIt`) and runs Describe It on the answer; without Ithaca Pro it opens the Pro sheet. Athena's consent question still applies. |
+| `SearchInIthacaIntent` (`ShowInAppSearchResultsIntent`, a system intent, and an App Shortcut) | Siri's own "search *app* for *term*"; "Search Ithaca", where Siri asks what for | Opens the Search tab (Search pushed on Home on iPhone) with the term filled in. |
 
 App Shortcut phrases only match parameter values that were registered in
 advance (`suggestedEntities()` → `updateAppShortcutParameters()`). A title that
@@ -25,11 +27,15 @@ All three intents run in the app and open it first (`openAppWhenRun` on iOS 18+,
 connects its servers (`ServerConnectionCoordinator`), so a background intent
 would have nothing to search.
 
-`PickSomethingIntent` only records the request in `PickSomethingLauncher`;
+`PickSomethingIntent` and `DescribeItIntent` only record the request in
+`PickSomethingLauncher` (with the description for Describe It);
 `MainTabView` consumes it once the tab shell exists (switches to Home and pushes
 the route), and not while the player is on screen: it waits for the player to
 close. A request not shown within 60s (a profile had to be picked first) is
-dropped. The screen waits for servers on its own.
+dropped. The screen waits for servers on its own. `SearchInIthacaIntent`
+records the term in `SearchLauncher`: `MainTabView` brings Search on screen and
+`SearchRootContent` fills in the term, each once per request, under the same
+player and 60s rules.
 
 ## Flow
 

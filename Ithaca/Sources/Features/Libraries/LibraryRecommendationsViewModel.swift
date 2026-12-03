@@ -351,6 +351,20 @@ final class LibraryRecommendationsViewModel {
         }
     }
 
+    /// Drops the item from the row at once, then reloads, which also puts it
+    /// back if a server refused.
+    func removeFromContinueWatching(_ item: PlexItem) async {
+        withAnimation(.easeInOut(duration: 0.3)) {
+            continueWatching.removeAll { $0.id == item.id }
+        }
+        do {
+            try await plexService.removeFromContinueWatchingAcrossServers(id: item.id)
+        } catch {
+            actionError = error.localizedDescription
+        }
+        await load()
+    }
+
     func posterURL(for item: PlexItem, width: Int, height: Int) -> URL? {
         item.posterImageURL(plexService: plexService, width: width, height: height)
     }

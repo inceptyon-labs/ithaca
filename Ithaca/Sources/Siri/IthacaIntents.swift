@@ -11,7 +11,9 @@ import Foundation
 //   Siri hands over the spoken text, which is searched on Plex. It also backs
 //   the "Play something in Ithaca" shortcut, where Siri asks for the title.
 // Both open Ithaca first: only the foreground app connects its servers.
-// `PickSomethingIntent` ("Pick a movie in Ithaca") only opens Pick Something.
+// `PickSomethingIntent` ("Pick a movie in Ithaca") only opens Pick Something;
+// `DescribeItIntent` opens it running Describe It on what Siri heard, and
+// `SearchInIthacaIntent` opens Search with the words filled in.
 // See docs/siri.md.
 
 /// A movie or show in the user's Plex libraries.
@@ -219,6 +221,57 @@ struct PickSomethingIntent: AppIntent {
     }
 }
 
+/// "Ask Ithaca for something to watch": Siri asks what the viewer is in the
+/// mood for, and Pick Something runs Describe It on the answer. App Shortcut
+/// phrases can't carry free text, so Siri always asks.
+struct DescribeItIntent: AppIntent {
+    static let title: LocalizedStringResource = "Describe Something to Watch"
+    static let description = IntentDescription(
+        "Opens Pick Something and runs Describe It on what you're in the mood for. Needs Ithaca Pro."
+    )
+    #if os(tvOS)
+    static let supportedModes: IntentModes = .foreground(.immediate)
+    #else
+    static let openAppWhenRun = true
+    #endif
+
+    @Parameter(title: "What You're in the Mood For", requestValueDialog: "What are you in the mood for?")
+    var mood: String
+
+    static var parameterSummary: some ParameterSummary {
+        Summary("Describe \(\.$mood)")
+    }
+
+    init() {}
+
+    @MainActor
+    func perform() async throws -> some IntentResult {
+        PickSomethingLauncher.shared.open(.movie, describing: mood)
+        return .result()
+    }
+}
+
+/// "Search Ithaca for Tom Hanks": the system's in-app search intent. Opens
+/// Search with the words filled in.
+struct SearchInIthacaIntent: ShowInAppSearchResultsIntent {
+    static let title: LocalizedStringResource = "Search Ithaca"
+    static let description = IntentDescription(
+        "Searches your Plex libraries for movies, shows, episodes and people."
+    )
+    static let searchScopes: [StringSearchScope] = [.general]
+
+    @Parameter(title: "Search", requestValueDialog: "What would you like to search for?")
+    var criteria: StringSearchCriteria
+
+    init() {}
+
+    @MainActor
+    func perform() async throws -> some IntentResult {
+        SearchLauncher.shared.open(criteria.term)
+        return .result()
+    }
+}
+
 extension PickSomethingKind: AppEnum {
     static let typeDisplayRepresentation = TypeDisplayRepresentation(name: "Movie or Show")
     static let caseDisplayRepresentations: [PickSomethingKind: DisplayRepresentation] = [
@@ -269,6 +322,28 @@ struct IthacaAppShortcuts: AppShortcutsProvider {
             ],
             shortTitle: "Pick Something",
             systemImageName: "dice"
+        )
+        AppShortcut(
+            intent: DescribeItIntent(),
+            phrases: [
+                "Ask \(.applicationName) for something to watch",
+                "Ask \(.applicationName) for a movie",
+                "Ask \(.applicationName) for a show",
+                "Describe something to watch in \(.applicationName)",
+                "Describe It in \(.applicationName)",
+            ],
+            shortTitle: "Describe It",
+            systemImageName: "sparkles"
+        )
+        AppShortcut(
+            intent: SearchInIthacaIntent(),
+            phrases: [
+                "Search \(.applicationName)",
+                "Search in \(.applicationName)",
+                "Search \(.applicationName) for something",
+            ],
+            shortTitle: "Search",
+            systemImageName: "magnifyingglass"
         )
     }
 }

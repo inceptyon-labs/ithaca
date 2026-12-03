@@ -1,7 +1,8 @@
 import Foundation
 import Observation
 
-/// Holds a Siri request to open Pick Something until the tab shell can show
+/// Holds a Siri request to open Pick Something (with a Describe It
+/// description, or without) until the tab shell can show
 /// it: a cold launch runs the intent before Home exists. `MainTabView`
 /// consumes it.
 @MainActor @Observable
@@ -10,6 +11,8 @@ final class PickSomethingLauncher {
 
     struct Request: Equatable {
         let kind: PickSomethingKind
+        /// Siri's Describe It: what the viewer is in the mood for.
+        var description: String?
         let receivedAt: Date
     }
 
@@ -20,13 +23,13 @@ final class PickSomethingLauncher {
 
     private(set) var pending: Request?
 
-    func open(_ kind: PickSomethingKind) {
-        pending = Request(kind: kind, receivedAt: .now)
+    func open(_ kind: PickSomethingKind, describing description: String? = nil) {
+        pending = Request(kind: kind, description: description, receivedAt: .now)
     }
 
-    func consume(now: Date = .now) -> PickSomethingKind? {
+    func consume(now: Date = .now) -> Request? {
         defer { pending = nil }
         guard let pending, now.timeIntervalSince(pending.receivedAt) <= Self.maxPendingAge else { return nil }
-        return pending.kind
+        return pending
     }
 }

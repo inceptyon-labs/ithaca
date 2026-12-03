@@ -23,6 +23,8 @@ struct SearchRootContent: View {
     @Environment(\.verticalSizeClass) private var verticalSizeClass
     @State private var viewModel: SearchViewModel?
     @State private var isSearchPresented = false
+    /// The last Siri search filled in here (`SearchLauncher`).
+    @State private var appliedSearchRequestID: UUID?
 
     private let searchPrompt = "Movies, Shows, Actors..."
 
@@ -42,6 +44,7 @@ struct SearchRootContent: View {
                     plexService: plexService,
                     seerrService: seerrService
                 )
+                applySiriSearch()
                 #if DEBUG
                 if let query = ScreenshotMode.searchQuery, let viewModel {
                     viewModel.query = query
@@ -53,9 +56,24 @@ struct SearchRootContent: View {
         }
     }
 
+    /// Fills in Siri's "Search Ithaca for …". `MainTabView` brings Search on
+    /// screen; each search screen fills in a request once.
+    private func applySiriSearch() {
+        guard let viewModel,
+              let request = SearchLauncher.shared.pending,
+              request.id != appliedSearchRequestID else { return }
+        appliedSearchRequestID = request.id
+        guard request.isFresh() else { return }
+        viewModel.query = request.query
+        viewModel.searchDebounced()
+    }
+
     @ViewBuilder
     private func searchContent(_ vm: SearchViewModel) -> some View {
         platformResults(vm)
+            .onChange(of: SearchLauncher.shared.pending) {
+                applySiriSearch()
+            }
             .onChange(of: vm.query) {
                 vm.searchDebounced()
             }

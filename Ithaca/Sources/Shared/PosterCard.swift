@@ -246,6 +246,7 @@ struct PlexItemContextMenuContent: View {
     var onMarkUnwatched: (() -> Void)?
     var detailsRoute: AppNavigationRoute? = nil
     var detailsLabel: String = "View Details"
+    var onRemoveFromContinueWatching: (() -> Void)? = nil
 
     var body: some View {
         if item.canMarkWatchedFromContextMenu, let onMarkWatched {
@@ -257,6 +258,12 @@ struct PlexItemContextMenuContent: View {
         if item.canMarkUnwatchedFromContextMenu, let onMarkUnwatched {
             Button(action: onMarkUnwatched) {
                 Label("Mark Unwatched", systemImage: "eye.slash")
+            }
+        }
+
+        if let onRemoveFromContinueWatching {
+            Button(action: onRemoveFromContinueWatching) {
+                Label("Remove from Continue Watching", systemImage: "minus.circle")
             }
         }
 

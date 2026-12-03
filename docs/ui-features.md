@@ -86,10 +86,12 @@ in Ithaca. Read this with `docs/codebase-map.md`, `STYLE.md`, and `docs/data-and
     tab, so Up lands there rather than on the nearest item.
   - Focus state lives in the bar, not the shell: in the shell, every move
     re-rendered all the tab pages. `IthacaTVTabBarState` (in the environment)
-    carries `hasFocus` to the pages and a focus request from the shell's Back
-    handling to the bar. Home's hero skips taking focus on appear while
-    `hasFocus` is set; otherwise sweeping onto Home pulled focus out of the
-    bar into the hero.
+    carries `isBrowsing` to the pages and a focus request from the shell's Back
+    handling to the bar. `isBrowsing` is set once focus moves between tabs (or
+    Back on the bar goes Home) and cleared when focus leaves the bar. Home's
+    hero skips taking focus on appear while it is set; otherwise sweeping onto
+    Home pulled focus out of the bar into the hero. Focus that only lands on
+    the bar, as at launch, doesn't set it, so launch still focuses the hero.
   - One plate (`matchedGeometryEffect` with `isSource: false`) moves to the
     focused item. A plate per item faded out while the next faded in, which
     blinked.
@@ -159,7 +161,9 @@ in Ithaca. Read this with `docs/codebase-map.md`, `STYLE.md`, and `docs/data-and
 - Use `MediaCarousel` for generic horizontal sections. It renders only the section
   title; it has no header accessory slot, so do not reintroduce buttons beside the
   title. Its horizontal padding can be overridden when a page needs its shelves to
-  share the system navigation title's leading edge.
+  share the system navigation title's leading edge. On tvOS its row is a full-width
+  `focusSection`, so Up or Down from any card reaches the next row even when that
+  row's cards sit off to one side (a one-card Continue Watching above a full row).
 - A shelf's "Show all" destination is `ShowAllCarouselTile`, rendered by
   `PlexItemPosterCarouselSection` / `PlexItemActionCarouselSection` as the **last
   card** of the shelf on **every** platform — a dashed card sized like the shelf's
@@ -673,7 +677,12 @@ in Ithaca. Read this with `docs/codebase-map.md`, `STYLE.md`, and `docs/data-and
   `onRemoveFromContinueWatching` adds Plex's "Remove from Continue Watching" action
   (server `PUT /actions/removeFromContinueWatching`); the hero supplies it because its
   items are always the Continue Watching hub. `HomeViewModel.removeFromContinueWatching`
-  drops the item optimistically, then reloads to reconcile.
+  drops the item optimistically, then reloads to reconcile. The Movies, TV Shows and
+  Videos tabs' Continue Watching row offers the same action through
+  `PlexItemContextMenuContent.onRemoveFromContinueWatching`
+  (`LibraryRecommendationsViewModel.removeFromContinueWatching`). Both go through
+  `PlexService.removeFromContinueWatchingAcrossServers`, which dismisses every
+  connected server's copy so the title doesn't come back from another server.
 - `HomeHubItemsView` is the full "show all" grid for hub contents. It has its own small
   view model and uses the shared poster grid; all-clip hubs render it 16:9. It pages
   every contributing source (50 per source per page, a cursor per source) through
@@ -721,8 +730,16 @@ in Ithaca. Read this with `docs/codebase-map.md`, `STYLE.md`, and `docs/data-and
   screen. Leaving the screen cancels any pick under way (`stop()`).
 - Describe It (Ithaca Pro, `IthacaStore.hasPro`; without it the row opens
   `ProSheet`): a text field above the chips; on tvOS, Select opens the system
-  keyboard with dictation. A submitted description makes every pick come from it
-  until the text is cleared (tvOS: Clear). `DescribeItPicker` sends it to Athena
+  keyboard with dictation. The tvOS field is drawn in its light appearance
+  (`.environment(\.colorScheme, .light)`): in Dark mode the system field is
+  near-black on the page, and `.plain` doesn't remove its panel. The locked row
+  (`TVLockedDescribeBox`) copies that grey box with a lock and "Ithaca Pro", and
+  draws its own focus, since the root's chrome-free button style removed the
+  system one. Siri's Describe It (`DescribeItIntent`, `docs/siri.md`) opens this
+  screen with the description run once it loads. A submitted description makes every pick come from it
+  until the text is cleared (tvOS: Clear, a glass button so it shows focus). When
+  nothing fits with Unwatched on, the empty state says so and offers Include
+  Watched, which turns Unwatched off. `DescribeItPicker` sends it to Athena
   when one is set up and the viewer said yes (`UserPreferences.athenaConsent`,
   asked in an alert before the first request because the text and titles go on
   to Anthropic, App Review guideline 5.1.2(i); Settings → Athena turns it off),

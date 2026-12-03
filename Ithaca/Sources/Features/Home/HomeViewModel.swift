@@ -628,25 +628,10 @@ final class HomeViewModel {
             continueWatching.removeAll { $0.id == removedID }
         }
 
-        // The row shows one copy of a title that may be in progress on several
-        // servers. Dismissing it is a statement about the content, not about
-        // that copy, so every connected copy is dismissed — otherwise the title
-        // reappears from another server on the next load.
-        var failure: (any Error)?
-        for target in plexService.alternates.instances(of: removedID)
-        where plexService.pool.connection(for: target.serverID) != nil {
-            do {
-                try await plexService.removeFromContinueWatching(
-                    ratingKey: target.ratingKey,
-                    serverID: target.serverID
-                )
-            } catch {
-                failure = failure ?? error
-            }
-        }
-
-        if let failure {
-            actionError = failure.localizedDescription
+        do {
+            try await plexService.removeFromContinueWatchingAcrossServers(id: removedID)
+        } catch {
+            actionError = error.localizedDescription
         }
         // Reconcile with the servers' refreshed Continue Watching hub, which
         // also restores the optimistic removal if it was rejected.

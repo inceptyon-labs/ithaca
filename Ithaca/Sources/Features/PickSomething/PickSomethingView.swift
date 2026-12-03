@@ -11,15 +11,23 @@ struct PickSomethingView: View {
     @State private var viewModel: PickSomethingViewModel
     @State private var describeText = ""
     @State private var showsPro = false
+    /// tvOS: the Describe It box draws its own focus (`TVDescribeBox`).
+    @FocusState private var isDescribeBoxFocused: Bool
+    /// What the viewer told Siri they're in the mood for, run through Describe
+    /// It once the screen has loaded.
+    private let initialDescription: String?
+    @State private var didApplyInitialDescription = false
 
     init(
         initialKind: PickSomethingKind,
+        initialDescription: String? = nil,
         plexService: PlexService,
         preferences: UserPreferences,
         tasteRecommender: TasteRecommender,
         seerrService: SeerrService,
         store: IthacaStore
     ) {
+        self.initialDescription = initialDescription
         _viewModel = State(initialValue: PickSomethingViewModel(
             initialKind: initialKind,
             plexService: plexService,
@@ -87,6 +95,7 @@ struct PickSomethingView: View {
             isConnecting: plexService.pool.isConnecting
         )) {
             await viewModel.load()
+            applyInitialDescription()
             #if DEBUG
             if let text = ScreenshotMode.consumeDescribeText() {
                 describeText = text
@@ -244,6 +253,8 @@ struct PickSomethingView: View {
                     } label: {
                         Label("Clear", systemImage: "xmark")
                     }
+                    // The app's root style draws no focus; this one does.
+                    .homeHeroNativeButtonStyle()
                 }
                 #endif
             }
@@ -252,13 +263,38 @@ struct PickSomethingView: View {
 
     private static let describePrompt = "Describe what you're in the mood for"
 
+    /// Runs Siri's description once. Without Ithaca Pro it opens the Pro
+    /// sheet instead, where Describe It is explained.
+    private func applyInitialDescription() {
+        guard let initialDescription, !didApplyInitialDescription else { return }
+        didApplyInitialDescription = true
+        guard viewModel.canDescribe else {
+            showsPro = true
+            return
+        }
+        describeText = initialDescription
+        viewModel.describe(initialDescription)
+    }
+
     /// Without Ithaca Pro: the field's place, opening Ithaca Pro.
     private var lockedDescribeRow: some View {
         Button {
             showsPro = true
         } label: {
             #if os(tvOS)
-            Label("Describe It with Ithaca Pro", systemImage: "sparkles")
+            HStack(spacing: 20) {
+                Image(systemName: "sparkles")
+                    .foregroundStyle(isDescribeBoxFocused ? Color.ithacaTextPrimary : Color.ithacaTextSecondary)
+                HStack(spacing: 16) {
+                    Text(Self.describePrompt)
+                        .lineLimit(1)
+                    Spacer(minLength: 16)
+                    Label("Ithaca Pro", systemImage: "lock.fill")
+                        .font(.callout.weight(.semibold))
+                }
+                .modifier(TVLockedDescribeBox(isFocused: isDescribeBoxFocused))
+            }
+            .frame(maxWidth: 900)
             #else
             HStack(spacing: 8) {
                 Image(systemName: "sparkles")
@@ -278,7 +314,9 @@ struct PickSomethingView: View {
             .contentShape(Capsule())
             #endif
         }
-        #if !os(tvOS)
+        #if os(tvOS)
+        .focused($isDescribeBoxFocused)
+        #else
         .buttonStyle(.plain)
         #endif
         .sheet(isPresented: $showsPro) {
@@ -296,10 +334,19 @@ struct PickSomethingView: View {
     @ViewBuilder
     private var describeField: some View {
         #if os(tvOS)
-        // Select opens the system keyboard, with dictation on the remote.
-        TextField(Self.describePrompt, text: $describeText)
-            .onSubmit { viewModel.describe(describeText) }
-            .frame(maxWidth: 900)
+        // Select opens the system keyboard, with dictation on the remote. The
+        // system field is near-black on the dark background and can't be
+        // restyled (`.plain` keeps its panel), so it is drawn in its light
+        // appearance: a box that reads as a text field on the dark page.
+        HStack(spacing: 20) {
+            Image(systemName: "sparkles")
+                .foregroundStyle(isDescribeBoxFocused ? Color.ithacaTextPrimary : Color.ithacaTextSecondary)
+            TextField(Self.describePrompt, text: $describeText)
+                .environment(\.colorScheme, .light)
+                .focused($isDescribeBoxFocused)
+                .onSubmit { viewModel.describe(describeText) }
+        }
+        .frame(maxWidth: 900)
         #else
         HStack(spacing: 8) {
             Image(systemName: "sparkles")
@@ -387,14 +434,27 @@ struct PickSomethingView: View {
                 .frame(maxWidth: .infinity)
                 .padding(.top, 40)
         } else if viewModel.hasNoMatches {
-            FeatureEmptyStateView(
-                systemImage: "dice",
-                title: viewModel.availableKinds.isEmpty ? "No Movies or TV Shows" : "Nothing Fits",
-                message: viewModel.availableKinds.isEmpty
-                    ? "Pick Something chooses from your movie and TV libraries."
-                    : emptyMessage
-            )
+            VStack(spacing: 32) {
+                FeatureEmptyStateView(
+                    systemImage: "dice",
+                    title: viewModel.availableKinds.isEmpty ? "No Movies or TV Shows" : "Nothing Fits",
+                    message: viewModel.availableKinds.isEmpty
+                        ? "Pick Something chooses from your movie and TV libraries."
+                        : emptyMessage
+                )
+                if !viewModel.availableKinds.isEmpty, viewModel.criteria.unwatchedOnly {
+                    Button {
+                        viewModel.setUnwatchedOnly(false)
+                    } label: {
+                        HomeHeroActionButtonLabel(title: "Include Watched", systemImage: "eye")
+                    }
+                    .homeHeroNativeButtonStyle()
+                }
+            }
             .frame(maxWidth: .infinity)
+            #if os(tvOS)
+            .focusSection()
+            #endif
             .padding(.top, 40)
         } else if viewModel.picks.isEmpty {
             ProgressView()
@@ -425,7 +485,9 @@ struct PickSomethingView: View {
 
     private var emptyMessage: String {
         if viewModel.request != nil {
-            return "Nothing in your library fits that. Describe it another way, or change the filters."
+            return viewModel.criteria.unwatchedOnly
+                ? "Nothing unwatched fits that. Include what you've watched, or describe it another way."
+                : "Nothing in your library fits that. Describe it another way, or change the filters."
         }
         let others = viewModel.watchingMemberIDs.isEmpty ? "" : ", fewer people watching"
         let unwatched = viewModel.criteria.unwatchedOnly ? ", or turn off Unwatched" : ""
@@ -812,3 +874,26 @@ private struct PickSomethingPINEntry: View {
         }
     }
 }
+
+#if os(tvOS)
+/// The locked Describe It box on Apple TV, drawn to match the system text
+/// field beside which it stands in: in its light appearance, a grey box that
+/// brightens and grows a little while focused.
+private struct TVLockedDescribeBox: ViewModifier {
+    let isFocused: Bool
+
+    func body(content: Content) -> some View {
+        content
+            .foregroundStyle(Color.black.opacity(isFocused ? 0.75 : 0.6))
+            .padding(.horizontal, 28)
+            .frame(minHeight: 66)
+            .background {
+                Capsule()
+                    .fill(Color.white.opacity(isFocused ? 0.92 : 0.36))
+                    .shadow(color: .black.opacity(isFocused ? 0.3 : 0), radius: 12, y: 8)
+            }
+            .scaleEffect(isFocused ? 1.05 : 1)
+            .animation(.easeOut(duration: 0.18), value: isFocused)
+    }
+}
+#endif

@@ -67,9 +67,12 @@ enum MainTabItem: Hashable, Identifiable {
 /// tab's page on each move.
 @Observable
 final class IthacaTVTabBarState {
-    /// Whether the bar has focus. A page that takes focus when it appears
-    /// (Home's hero) leaves it alone while the bar is being browsed.
-    var hasFocus = false
+    /// Whether the viewer is moving through the bar: focus has gone from one
+    /// tab to another, or Back on the bar went Home, since it last came into
+    /// the bar. A page that takes focus when it appears (Home's hero) leaves
+    /// it alone then. Focus merely landing on the bar, as at launch, doesn't
+    /// count, so Home still takes it there.
+    var isBrowsing = false
     /// Bumped to ask the bar to take focus.
     var focusRequestCount = 0
 }
@@ -240,11 +243,18 @@ private struct IthacaTVTabBar: View {
         // Back on the bar goes Home; on Home it leaves the bar's handling
         // to the system, which leaves the app.
         .onExitCommand(perform: selection == .home ? nil : {
+            state.isBrowsing = true
             focusedTab = .home
             selection = .home
         })
         .onChange(of: state.focusRequestCount) { focusedTab = selection }
-        .onChange(of: focusedTab) { _, tab in state.hasFocus = tab != nil }
+        .onChange(of: focusedTab) { old, new in
+            if new == nil {
+                state.isBrowsing = false
+            } else if old != nil {
+                state.isBrowsing = true
+            }
+        }
         .task(id: focusedTab) {
             guard let tab = focusedTab, tab != selection else { return }
             try? await Task.sleep(for: Self.switchDelay)

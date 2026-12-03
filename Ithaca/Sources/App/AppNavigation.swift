@@ -25,6 +25,8 @@ enum AppNavigationRoute: Hashable {
     case seerrInPlex(type: SeerrMediaType, id: Int, title: String)
     case seerrSeason(tvID: Int, seasonNumber: Int)
     case pickSomething(PickSomethingKind)
+    /// Pick Something running Describe It on what the viewer told Siri.
+    case describeIt(String)
     #if DEBUG
     /// Screenshot mode only (`ScreenshotMode`): Settings › Server Priority is
     /// otherwise reached through a plain NavigationLink.
@@ -186,6 +188,16 @@ struct AppNavigationDestinationView: View {
         case let .pickSomething(kind):
             PickSomethingView(
                 initialKind: kind,
+                plexService: plexService,
+                preferences: preferences,
+                tasteRecommender: tasteRecommender,
+                seerrService: seerrService,
+                store: store
+            )
+        case let .describeIt(description):
+            PickSomethingView(
+                initialKind: .movie,
+                initialDescription: description,
                 plexService: plexService,
                 preferences: preferences,
                 tasteRecommender: tasteRecommender,
