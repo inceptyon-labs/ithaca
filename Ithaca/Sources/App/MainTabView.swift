@@ -9,6 +9,9 @@ struct MainTabView: View {
     @Environment(SeerrService.self) private var seerrService
     @Environment(\.scenePhase) private var scenePhase
     @State private var selectedTab: MainTabItem = .home
+    #if os(tvOS)
+    @State private var tvDiscoverShown = false
+    #endif
     @State private var homePath = NavigationPath()
     @State private var moviesPath = NavigationPath()
     @State private var showsPath = NavigationPath()
@@ -87,6 +90,11 @@ struct MainTabView: View {
                 guard !Task.isCancelled else { return }
                 await SiriTitleCatalog.shared.refreshIfNeeded(plexService: plexService)
             }
+            #if os(tvOS)
+            .onChange(of: availableTabs) { _, newTabs in
+                tvDiscoverShown = newTabs.contains(.discover)
+            }
+            #endif
             .onChange(of: availableTabs) { _, newTabs in
                 guard !newTabs.contains(selectedTab) else { return }
                 // Active iPhone tabs are normally retained while the shell
@@ -316,6 +324,12 @@ struct MainTabView: View {
         let desiredTabs = desiredAvailableTabs
 
         #if os(tvOS)
+        // Connecting Seerr adds Discover while its settings screen is pushed.
+        // Rebuilding the tab bar then blanks Settings, so Discover waits until
+        // the viewer leaves Settings.
+        if selectedTab == .settings, !tvDiscoverShown {
+            return desiredTabs.filter { $0 != .discover }
+        }
         return desiredTabs
         #else
         // Downloads is a tab only while records exist. Deleting or cancelling

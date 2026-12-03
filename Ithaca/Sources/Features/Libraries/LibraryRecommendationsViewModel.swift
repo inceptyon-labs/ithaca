@@ -386,12 +386,14 @@ final class LibraryRecommendationsViewModel {
         return Array(items.prefix(maxRecentlyAddedItems))
     }
 
+    /// Recently Added, then Recently Released, so new releases sit beside new
+    /// additions instead of after the collection rows.
     var prioritizedHubs: [PlexHub] {
-        hubs.filter(isRecentlyAddedHub)
+        hubs.filter(isRecentlyAddedHub) + hubs.filter(isRecentlyReleasedHub)
     }
 
     var secondaryHubs: [PlexHub] {
-        hubs.filter { !isRecentlyAddedHub($0) }
+        hubs.filter { !isRecentlyAddedHub($0) && !isRecentlyReleasedHub($0) }
     }
 
     /// A merged row is pageable when any of its libraries is, and its size is
@@ -485,6 +487,12 @@ final class LibraryRecommendationsViewModel {
 
         let itemTypes = Set(visibleItems(in: hub).map(\.type))
         return !itemTypes.isEmpty && itemTypes.isSubset(of: [.movie, .show, .season, .episode, .clip])
+    }
+
+    private func isRecentlyReleasedHub(_ hub: PlexHub) -> Bool {
+        let identifiers = [hub.hubIdentifier, hub.key].compactMap { $0?.lowercased() }
+        return hub.title.lowercased().contains("recently released")
+            || identifiers.contains { $0.contains("recentlyreleased") || $0.contains("recentlyaired") }
     }
 
     private func shouldHideHub(_ hub: PlexHub) -> Bool {
