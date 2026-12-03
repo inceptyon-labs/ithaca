@@ -47,6 +47,9 @@ final class PlexService {
     /// Bumped by every rating this app writes (`setRatingAcrossServers`), so
     /// recommendations rebuild from the new taste.
     var tasteRevision = 0
+    /// Shows and movies removed from Continue Watching this session, for the
+    /// profile that removed them. See `isRemovedFromContinueWatching(_:)`.
+    var continueWatchingRemovals: (profileID: String?, keys: Set<ContinueWatchingRemoval>) = (nil, [])
     var homeSelectionRequested = false
     /// The Keychain was locked at launch (the device hasn't been unlocked
     /// since it started), so the sign-in couldn't be read: the app only looks

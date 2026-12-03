@@ -46,7 +46,13 @@ final class LibraryRecommendationsViewModel {
     private(set) var personalizedShelves: [LibraryPersonalizedShelf] = []
     private(set) var channelShelves: [LibraryChannelRow] = []
     private(set) var rediscoverItems: [PlexItem] = []
-    private(set) var continueWatching: [PlexItem] = []
+    /// Continue Watching as the servers last sent it.
+    private var loadedContinueWatching: [PlexItem] = []
+    /// Without what was removed this session, here or on another screen
+    /// (`PlexService.isRemovedFromContinueWatching`).
+    var continueWatching: [PlexItem] {
+        loadedContinueWatching.filter { !plexService.isRemovedFromContinueWatching($0) }
+    }
     private(set) var continueWatchingTitle = "Continue Watching"
     private(set) var isLoading = false
     private(set) var hasLoadedOnce = false
@@ -156,7 +162,7 @@ final class LibraryRecommendationsViewModel {
                 personalizedShelves = []
                 channelShelves = []
                 rediscoverItems = []
-                continueWatching = []
+                loadedContinueWatching = []
             }
             if isInitialLoad {
                 self.error = error.localizedDescription
@@ -205,7 +211,7 @@ final class LibraryRecommendationsViewModel {
             self.personalizedShelves = filteredPersonalizedShelves
             self.channelShelves = []
             self.rediscoverItems = []
-            self.continueWatching = processedHubs.continueWatching
+            self.loadedContinueWatching = processedHubs.continueWatching
             self.continueWatchingTitle = processedHubs.continueWatchingTitle
         }
     }
@@ -243,7 +249,7 @@ final class LibraryRecommendationsViewModel {
             self.personalizedShelves = []
             self.channelShelves = videoShelves.channelShelves
             self.rediscoverItems = videoShelves.rediscoverItems
-            self.continueWatching = processedHubs.continueWatching
+            self.loadedContinueWatching = processedHubs.continueWatching
             self.continueWatchingTitle = processedHubs.continueWatchingTitle
         }
     }
@@ -351,14 +357,15 @@ final class LibraryRecommendationsViewModel {
         }
     }
 
-    /// Drops the item from the row at once, then reloads, which also puts it
-    /// back if a server refused.
+    /// Drops the show or movie from the row at once, then reloads, which also
+    /// puts it back if a server refused.
     func removeFromContinueWatching(_ item: PlexItem) async {
+        let removal = ContinueWatchingRemoval(item: item)
         withAnimation(.easeInOut(duration: 0.3)) {
-            continueWatching.removeAll { $0.id == item.id }
+            loadedContinueWatching.removeAll { ContinueWatchingRemoval(item: $0) == removal }
         }
         do {
-            try await plexService.removeFromContinueWatchingAcrossServers(id: item.id)
+            try await plexService.removeFromContinueWatchingAcrossServers(item)
         } catch {
             actionError = error.localizedDescription
         }

@@ -106,7 +106,14 @@ final class HomeViewModel {
 
     private(set) var hubs: [PlexHub] = []
     private(set) var personalizedShelves: [HomePersonalizedShelf] = []
-    private(set) var continueWatching: [PlexItem] = []
+    /// Continue Watching as the servers last sent it.
+    private var loadedContinueWatching: [PlexItem] = []
+    /// Without what was removed this session (`PlexService.isRemovedFromContinueWatching`),
+    /// which the servers keep listing for a few seconds and a screen loaded
+    /// earlier still holds.
+    var continueWatching: [PlexItem] {
+        loadedContinueWatching.filter { !plexService.isRemovedFromContinueWatching($0) }
+    }
     private(set) var isLoading = false
     private(set) var error: String?
     /// A failed action (Mark Watched and the like). Shown as an alert, because
@@ -274,7 +281,7 @@ final class HomeViewModel {
             lastPayloads = [:]
             firstPaintGate = nil
             hubs = []
-            continueWatching = []
+            loadedContinueWatching = []
             personalizedShelvesTask?.cancel()
             tasteShelvesTask?.cancel()
             personalizedShelves = []
@@ -596,7 +603,7 @@ final class HomeViewModel {
 
         let updates = {
             self.hubs = newHubs
-            self.continueWatching = newContinueWatching
+            self.loadedContinueWatching = newContinueWatching
             self.personalizedShelves = adjustedShelves
         }
 
@@ -607,7 +614,7 @@ final class HomeViewModel {
         }
 
         #if os(tvOS)
-        TopShelfPublisher.shared.publish(continueWatching: newContinueWatching, plexService: plexService)
+        TopShelfPublisher.shared.publish(continueWatching: continueWatching, plexService: plexService)
         #endif
     }
 
@@ -621,15 +628,16 @@ final class HomeViewModel {
     }
 
     func removeFromContinueWatching(_ item: PlexItem) async {
-        // Optimistically drop the item so the hero updates immediately, then
-        // reconcile with the server's refreshed Continue Watching hub.
-        let removedID = item.id
+        // Optimistically drop the show or movie so the hero updates
+        // immediately, then reconcile with the server's refreshed Continue
+        // Watching hub.
+        let removal = ContinueWatchingRemoval(item: item)
         withAnimation(.easeInOut(duration: 0.3)) {
-            continueWatching.removeAll { $0.id == removedID }
+            loadedContinueWatching.removeAll { ContinueWatchingRemoval(item: $0) == removal }
         }
 
         do {
-            try await plexService.removeFromContinueWatchingAcrossServers(id: removedID)
+            try await plexService.removeFromContinueWatchingAcrossServers(item)
         } catch {
             actionError = error.localizedDescription
         }

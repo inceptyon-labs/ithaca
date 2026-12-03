@@ -683,6 +683,16 @@ in Ithaca. Read this with `docs/codebase-map.md`, `STYLE.md`, and `docs/data-and
   (`LibraryRecommendationsViewModel.removeFromContinueWatching`). Both go through
   `PlexService.removeFromContinueWatchingAcrossServers`, which dismisses every
   connected server's copy so the title doesn't come back from another server.
+  Plex takes an episode's whole show off (checked on PMS 1.43: removing the
+  next-up episode left the show with no on-deck episode), but its `/hubs` keep
+  listing it for about 6 s, so a reload right after put the card back. A
+  successful removal is recorded as a `ContinueWatchingRemoval` (the show by
+  title for an episode, the movie by content key), and both view models filter
+  their `continueWatching` through `PlexService.isRemovedFromContinueWatching`,
+  so the show stays off every screen, including ones loaded earlier, until
+  playback of it starts again (`restoreToContinueWatching`, called from
+  `startPlaybackSession`). The record lasts the session, for the profile that
+  made it.
 - `HomeHubItemsView` is the full "show all" grid for hub contents. It has its own small
   view model and uses the shared poster grid; all-clip hubs render it 16:9. It pages
   every contributing source (50 per source per page, a cursor per source) through

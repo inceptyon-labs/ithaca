@@ -222,6 +222,7 @@ extension PlaybackCoordinator {
             // A newer attempt or a dismissal can supersede this one during the
             // metadata fetch; bail before building any playback state.
             guard !Task.isCancelled, currentPlaybackAttemptID == attemptID else { return .superseded }
+            plexService.restoreToContinueWatching(details)
 
             airPlayController.refreshRoute(notify: false)
             let wantsAirPlay = airPlayController.isAirPlayRouteSelected

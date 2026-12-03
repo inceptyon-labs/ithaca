@@ -49,9 +49,15 @@ extension PlexService {
     /// on several servers; dismissing it is about the content, so a copy left
     /// behind would bring it back from another server on the next load. Every
     /// copy is tried, and the first failure is thrown afterwards.
-    func removeFromContinueWatchingAcrossServers(id: PlexItemID) async throws {
+    ///
+    /// Plex takes an episode's whole show off Continue Watching, but its
+    /// `/hubs` keep listing it for a few seconds (about 6 s measured), so a
+    /// reload right after would put it back. Once removed, the show or movie
+    /// stays off every Continue Watching row here until it is played again
+    /// (`isRemovedFromContinueWatching`).
+    func removeFromContinueWatchingAcrossServers(_ item: PlexItem) async throws {
         var failure: (any Error)?
-        for target in alternates.instances(of: id) where pool.connection(for: target.serverID) != nil {
+        for target in alternates.instances(of: item.id) where pool.connection(for: target.serverID) != nil {
             do {
                 try await removeFromContinueWatching(ratingKey: target.ratingKey, serverID: target.serverID)
             } catch {
@@ -59,5 +65,43 @@ extension PlexService {
             }
         }
         if let failure { throw failure }
+        if continueWatchingRemovals.profileID != activeProfileID {
+            continueWatchingRemovals = (activeProfileID, [])
+        }
+        continueWatchingRemovals.keys.insert(ContinueWatchingRemoval(item: item))
+    }
+
+    /// Whether the item's show or movie was removed from Continue Watching
+    /// this session and not played since.
+    func isRemovedFromContinueWatching(_ item: PlexItem) -> Bool {
+        continueWatchingRemovals.profileID == activeProfileID
+            && continueWatchingRemovals.keys.contains(ContinueWatchingRemoval(item: item))
+    }
+
+    /// Playing a removed show or movie again puts it back, as Plex does.
+    func restoreToContinueWatching(_ details: PlexMediaDetails) {
+        let key = ContinueWatchingRemoval(type: details.type, showTitle: details.grandparentTitle, contentKey: details.contentKey)
+        if continueWatchingRemovals.keys.contains(key) {
+            continueWatchingRemovals.keys.remove(key)
+        }
+    }
+}
+
+/// What a Continue Watching removal covers: an episode's whole show (by its
+/// title, which every server's copy shares), or one movie or video.
+enum ContinueWatchingRemoval: Hashable {
+    case show(String)
+    case title(PlexContentKey)
+
+    init(type: PlexMediaType, showTitle: String?, contentKey: PlexContentKey) {
+        if type == .episode, let showTitle = showTitle?.nilIfEmpty {
+            self = .show(showTitle.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil))
+        } else {
+            self = .title(contentKey)
+        }
+    }
+
+    init(item: PlexItem) {
+        self.init(type: item.type, showTitle: item.grandparentTitle, contentKey: item.contentKey)
     }
 }
