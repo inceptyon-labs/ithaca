@@ -279,8 +279,6 @@ struct IthacaApp: App {
         Self.configurePlaybackAudioSession()
         #if os(iOS)
         Self.configureTabBarAppearance()
-        #elseif os(tvOS)
-        Self.configureTabBarTint()
         #endif
     }
 
@@ -447,19 +445,6 @@ private extension IthacaApp {
 }
 #endif
 
-#if os(tvOS)
-private extension IthacaApp {
-    /// Gives every tvOS tab bar an explicit tint at creation.
-    ///
-    /// Without it the bar inherits the window tint (the global accent color).
-    /// The tab shell pins the same color on the live bar; this covers the bar
-    /// before the shell's first update. See `MainTabTVShell`.
-    static func configureTabBarTint() {
-        UITabBar.appearance().tintColor = .ithacaTVTabBarTint
-    }
-}
-#endif
-
 extension Color {
     static let ithacaBackground = Color(
         uiColor: UIColor { traits in
@@ -509,16 +494,6 @@ extension Color {
         }
     )
 
-    /// Content tint for the tvOS tab shell.
-    ///
-    /// tvOS draws the selected, unfocused tab item's icon and title in the bar's
-    /// tint, so the tint has to be the label color: `TextPrimary` in Dark mode,
-    /// black in Light mode. This is also tvOS's own default tint, and the focused
-    /// item keeps its system contrast against the focus plate regardless of the
-    /// tint. Backed by a dynamic `UIColor` so the same color can be pinned on the
-    /// real `UITabBar` and resolves against the bar's own traits.
-    static let ithacaTVTabBarTint = Color(uiColor: .ithacaTVTabBarTint)
-
     /// Tint for the prominent primary action glass. A *translucent* `primary` so
     /// the button keeps a dark/light lean for contrast while the glass material
     /// still reads through it — more "liquid glass" than a solid black/white fill.
@@ -527,15 +502,6 @@ extension Color {
         Color.primary.opacity(0.7)
     }
 
-}
-
-extension UIColor {
-    /// UIKit twin of `Color.ithacaTVTabBarTint`, pinned on the tvOS tab bar.
-    static let ithacaTVTabBarTint = UIColor { traits in
-        traits.userInterfaceStyle == .dark
-            ? UIColor(ithacaHex: 0xF2F2F7)
-            : UIColor(ithacaHex: 0x000000)
-    }
 }
 
 private extension UIColor {

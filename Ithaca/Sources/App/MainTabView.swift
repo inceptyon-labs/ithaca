@@ -22,6 +22,7 @@ struct MainTabView: View {
     @State private var searchPath = NavigationPath()
     @State private var settingsPath = NavigationPath()
     @State private var morePath = NavigationPath()
+    @State private var pickSomethingPath = NavigationPath()
     @State private var librariesViewModel: LibrariesViewModel?
     @State private var liveTVViewModel: LiveTVViewModel?
     #if os(tvOS)
@@ -246,13 +247,12 @@ struct MainTabView: View {
 
     #if os(tvOS)
     /// What the Siri Remote's Back press does at the root of a tab, or `nil`
-    /// to leave it to the system.
+    /// to move focus up to the tab bar.
     ///
-    /// By default Back at a tab root leaves the app, which feels wrong
-    /// anywhere but Home. So every other tab goes back to Home, and Home
-    /// scrolled down goes back to its hero. Only Home at its top leaves the
-    /// app. Pushed screens keep the system's pop: the shell also checks the
-    /// real navigation stack, because settings rows push without the path.
+    /// Every tab but Home goes back to Home, and Home scrolled down goes back
+    /// to its hero. Home at its top focuses the bar, where Back again leaves
+    /// the app. Pushed screens keep the system's pop: the shell also checks
+    /// the real navigation stack, because settings rows push without the path.
     ///
     /// The shell asks this on each press, so nothing it reads needs to
     /// re-render the shell when it changes.
@@ -266,9 +266,7 @@ struct MainTabView: View {
     }
 
     /// What Select on the current tab in the tab bar does: pop that tab to its
-    /// root, as tapping the current tab does on iPhone. tvOS's `TabView` never
-    /// reports a reselect, so the shell catches the press. `nil` leaves it to
-    /// the system.
+    /// root, as tapping the current tab does on iPhone. `nil` does nothing.
     private func reselectAction() -> (() -> Void)? {
         let tab = selectedTab
         guard !path(for: tab).isEmpty else { return nil }
@@ -380,8 +378,10 @@ struct MainTabView: View {
         let baseTabs: [MainTabItem] = [.home] + contentTabs
 
         #if os(tvOS)
+        let pickSomethingTabs: [MainTabItem] = availableLibraryTypes.contains { $0 == .movie || $0 == .show }
+            ? [.pickSomething] : []
         let discoverTabs: [MainTabItem] = seerrService.isAvailableForCurrentContext ? [.discover] : []
-        return baseTabs + discoverTabs + [.search, .settings]
+        return baseTabs + pickSomethingTabs + discoverTabs + [.search, .settings]
         #else
         if UIDevice.current.userInterfaceIdiom == .pad {
             var trailingTabs: [MainTabItem] = []
@@ -471,6 +471,11 @@ struct MainTabView: View {
             SearchView(path: $searchPath)
         case .settings:
             SettingsView(path: $settingsPath)
+        case .pickSomething:
+            NavigationStack(path: $pickSomethingPath) {
+                AppNavigationDestinationView(route: .pickSomething(.movie))
+                    .ithacaAppNavigationDestinations()
+            }
         case .more:
             if let librariesViewModel {
                 MoreView(
@@ -534,6 +539,8 @@ struct MainTabView: View {
             settingsPath
         case .more:
             morePath
+        case .pickSomething:
+            pickSomethingPath
         }
     }
 
@@ -559,6 +566,8 @@ struct MainTabView: View {
             settingsPath = path
         case .more:
             morePath = path
+        case .pickSomething:
+            pickSomethingPath = path
         }
     }
 

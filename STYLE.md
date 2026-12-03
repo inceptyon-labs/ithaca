@@ -149,8 +149,8 @@ poster** on every platform. Action buttons use the **native Liquid Glass** style
   `.glass` with **no tint**, like the TV app: a dark platter that lifts to white
   with a dark label on focus. Never give a tvOS system button an explicit tint:
   any colour (even `.primary`) recolours the label, so the focused state goes
-  white-on-white. The tvOS tab shell clears its bar tint off the tab content
-  (`MainTabTVShell`), so buttons need no `.tint(nil)` of their own.
+  white-on-white. The tvOS tab bar sets no tint, so buttons need no
+  `.tint(nil)` of their own.
 * **Color (iOS):** `.tint(Color.ithacaPrimaryButtonTint)` — a *translucent* `primary` so the
   button keeps a **dark** (Light mode) / **light** (Dark mode) lean for contrast
   while still reading as liquid glass, not a solid black/white fill. Label/icon use
@@ -236,9 +236,10 @@ by `UIColor { traitCollection in ... }`.
 (`ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME`) and is the label colour:
 black in Light mode, `TextPrimary` in Dark mode. It is the UIKit window tint, so
 alerts, navigation buttons, pickers and the text cursor are neutral without any
-code. There is no root SwiftUI `.tint`. The tvOS tab bar is additionally pinned to
-the same colour (`Color.ithacaTVTabBarTint`) because SwiftUI's `TabView` tint is not
-sticky there.
+code. There is no root SwiftUI `.tint`. The tvOS tab bar is the app's own
+floating glass bar (`IthacaTVTabBar`), drawn in `TextPrimary` with no tint: the
+focused tab is an inverted `TextPrimary` plate, the current tab full-opacity
+text.
 
 **Guardrails.**
 

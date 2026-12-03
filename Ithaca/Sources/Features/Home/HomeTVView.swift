@@ -11,6 +11,7 @@ struct HomeTVView: View {
     @Environment(PlexService.self) private var plexService
     @Environment(SeerrRequestTracker.self) private var requestTracker
     @Environment(UserPreferences.self) private var preferences
+    @Environment(IthacaTVTabBarState.self) private var tabBarState: IthacaTVTabBarState?
     #if os(tvOS)
     @Environment(\.resetFocus) private var resetFocus
     @Namespace private var homeFocusScope
@@ -883,7 +884,9 @@ struct HomeTVView: View {
 
     @MainActor
     private func requestHeroPrimaryFocusIfNeeded(hasHeroItems: Bool) async {
-        guard hasHeroItems else { return }
+        // Home appears as the tab bar passes over it; taking focus then would
+        // pull it out of the bar mid-browse.
+        guard hasHeroItems, tabBarState?.hasFocus != true else { return }
 
         cancelHeroExit()
         isReturningToHero = true

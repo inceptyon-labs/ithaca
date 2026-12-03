@@ -10,6 +10,8 @@ enum MainTabItem: Hashable, Identifiable {
     case search
     case settings
     case more
+    /// tvOS only: Pick Something, with Describe It, as its own tab.
+    case pickSomething
 
     var id: Self { self }
 
@@ -31,6 +33,8 @@ enum MainTabItem: Hashable, Identifiable {
             "Settings"
         case .more:
             "More"
+        case .pickSomething:
+            "Pick Something"
         }
     }
 
@@ -45,15 +49,29 @@ enum MainTabItem: Hashable, Identifiable {
         case .downloads:
             "arrow.down.circle"
         case .discover:
-            "sparkles"
+            "binoculars"
         case .search:
             "magnifyingglass"
         case .settings:
             "gearshape"
         case .more:
             "ellipsis"
+        case .pickSomething:
+            "dice"
         }
     }
+}
+
+/// Shared between the tvOS tab bar and the pages under it. Focus itself lives
+/// in the bar, not the shell: a focus change in the shell re-rendered every
+/// tab's page on each move.
+@Observable
+final class IthacaTVTabBarState {
+    /// Whether the bar has focus. A page that takes focus when it appears
+    /// (Home's hero) leaves it alone while the bar is being browsed.
+    var hasFocus = false
+    /// Bumped to ask the bar to take focus.
+    var focusRequestCount = 0
 }
 
 struct MainTabIOSShell<Content: View>: View {
@@ -76,73 +94,249 @@ struct MainTabIOSShell<Content: View>: View {
     }
 }
 
+#if os(tvOS)
+/// The Apple TV shell: a `TabView` whose system tab bar is hidden, under the
+/// app's own floating glass bar.
+///
+/// The system bar scrolled sideways once there were more tabs than fit, so
+/// Home slid off the leading edge. This bar fits every tab by showing places
+/// (Home, libraries, Live TV) as words and tools (Pick Something, Discover,
+/// Search, Settings) as symbols that grow their name while focused. Moving
+/// focus across it switches the page after a short pause, as the system bar
+/// did, so a quick sweep doesn't load every page on the way. It is shown
+/// while focus is in it and slides away when focus moves into the page. The
+/// `TabView` still hosts the pages, so each keeps its state and lifecycle.
 struct MainTabTVShell<Content: View>: View {
     let tabs: [MainTabItem]
     let selection: Binding<MainTabItem>
     /// Asked on each Siri Remote Back press at the root of the selected tab
-    /// for what it does; `nil` leaves the press to the system. Asked per
-    /// press, not passed in as a value, so the state it reads (Home's scroll
+    /// for what it does; `nil` moves focus up to the bar. Asked per press,
+    /// not passed in as a value, so the state it reads (Home's scroll
     /// position) never re-renders the shell. See `MainTabView.rootBackAction`.
     let rootBackAction: () -> (() -> Void)?
-    /// Asked when Select is pressed with focus on the tab bar: what reselecting
-    /// the current tab does, or `nil`. See `MainTabView.reselectAction`.
+    /// Asked when Select is pressed on the current tab in the bar: what
+    /// reselecting it does, or `nil`. See `MainTabView.reselectAction`.
     let reselectAction: () -> (() -> Void)?
     let content: (MainTabItem) -> Content
+
+    @State private var barState = IthacaTVTabBarState()
 
     var body: some View {
         TabView(selection: selection) {
             ForEach(tabs) { tab in
-                content(tab)
-                    // The bar's tint below would otherwise reach every tab's
-                    // content, and an explicit tint makes system glass buttons
-                    // go white-on-white on focus. Content gets no tint at all.
-                    .tint(nil)
-                    .background {
-                        IthacaTVTabBarTintPin()
-                            .frame(width: 0, height: 0)
-                    }
-                    .tag(tab)
-                    .tabItem {
-                        Label(tab.title, systemImage: tab.systemImage)
-                            .symbolRenderingMode(.monochrome)
-                    }
+                Tab(tab.title, systemImage: tab.systemImage, value: tab) {
+                    content(tab)
+                        .toolbarVisibility(.hidden, for: .tabBar)
+                        // Pages start below the bar, as they did below the
+                        // system tab bar, or the bar covers their top (the
+                        // Search field). Full-bleed art still runs under it.
+                        .safeAreaPadding(.top, IthacaTVTabBar.pageClearance)
+                }
             }
         }
-        .tint(Color.ithacaTVTabBarTint)
+        .environment(barState)
         .background(Color.ithacaBackground.ignoresSafeArea())
-        #if os(tvOS)
-        .background {
-            IthacaTVRootBackInterceptor(
-                resolveAction: rootBackAction,
-                resolveReselectAction: reselectAction
+        .overlay(alignment: .top) {
+            IthacaTVTabBar(
+                tabs: tabs,
+                selection: selection,
+                state: barState,
+                reselectAction: reselectAction
             )
-                .frame(width: 0, height: 0)
         }
-        #endif
+        .background {
+            IthacaTVRootBackInterceptor(resolveAction: {
+                rootBackAction() ?? { barState.focusRequestCount += 1 }
+            })
+            .frame(width: 0, height: 0)
+        }
     }
 }
 
-#if os(tvOS)
+private extension MainTabItem {
+    /// Tools sit in the bar as a symbol, with their name in a caption below
+    /// while focused; places show their name.
+    var isTVBarTool: Bool {
+        switch self {
+        case .pickSomething, .discover, .search, .settings:
+            true
+        default:
+            false
+        }
+    }
+}
+
+/// The floating glass bar of `MainTabTVShell`.
+///
+/// Its size never changes: a resizing glass capsule flashes a bright edge
+/// and shifts every item after the one that grew. The focus plate slides
+/// between items, and a focused tool's name shows in a caption below.
+private struct IthacaTVTabBar: View {
+    let tabs: [MainTabItem]
+    @Binding var selection: MainTabItem
+    let state: IthacaTVTabBarState
+    let reselectAction: () -> (() -> Void)?
+
+    @FocusState private var focusedTab: MainTabItem?
+    @Namespace private var plateNamespace
+
+    /// How far below the top of the screen the bar sits.
+    private static let topInset: CGFloat = 44
+    /// Extra top safe area for the pages: the bar's height, plus a gap, less
+    /// the system's own top inset of 60.
+    static let pageClearance: CGFloat = 84
+
+    /// How long focus rests on a tab before its page is shown, so a swipe
+    /// across the bar doesn't load every page on the way.
+    private static let switchDelay: Duration = .milliseconds(300)
+
+    private var isActive: Bool { focusedTab != nil }
+
+    var body: some View {
+        HStack(spacing: 6) {
+            ForEach(tabs) { tab in
+                Button {
+                    press(tab)
+                } label: {
+                    IthacaTVTabBarItem(
+                        tab: tab,
+                        isSelected: tab == selection,
+                        isFocused: focusedTab == tab
+                    )
+                }
+                .buttonStyle(IthacaTVTabBarButtonStyle())
+                .focused($focusedTab, equals: tab)
+                .matchedGeometryEffect(id: tab, in: plateNamespace)
+            }
+        }
+        // One plate that moves to the focused item. A plate per item fades
+        // out on the item focus leaves while another fades in, which blinks.
+        .background {
+            Capsule()
+                .fill(Color.ithacaTextPrimary)
+                .matchedGeometryEffect(
+                    id: focusedTab ?? selection,
+                    in: plateNamespace,
+                    isSource: false
+                )
+                .opacity(isActive ? 1 : 0)
+        }
+        .padding(8)
+        .glassEffect(.regular, in: .capsule)
+        .animation(.smooth(duration: 0.22), value: focusedTab)
+        .animation(.smooth(duration: 0.22), value: selection)
+        // Full width, so Up from anywhere along the top of a page lands in
+        // the bar, and on the current tab rather than the nearest one.
+        .frame(maxWidth: .infinity)
+        .focusSection()
+        .defaultFocus($focusedTab, selection, priority: .userInitiated)
+        .padding(.top, Self.topInset)
+        .ignoresSafeArea(edges: .top)
+        // Not quite 0: the focus engine skips fully transparent views, and
+        // the bar has to stay reachable with Up while it is out of sight.
+        .opacity(isActive ? 1 : 0.011)
+        .offset(y: isActive ? 0 : -24)
+        .animation(.easeOut(duration: 0.25), value: isActive)
+        // Back on the bar goes Home; on Home it leaves the bar's handling
+        // to the system, which leaves the app.
+        .onExitCommand(perform: selection == .home ? nil : {
+            focusedTab = .home
+            selection = .home
+        })
+        .onChange(of: state.focusRequestCount) { focusedTab = selection }
+        .onChange(of: focusedTab) { _, tab in state.hasFocus = tab != nil }
+        .task(id: focusedTab) {
+            guard let tab = focusedTab, tab != selection else { return }
+            try? await Task.sleep(for: Self.switchDelay)
+            guard !Task.isCancelled else { return }
+            selection = tab
+        }
+    }
+
+    private func press(_ tab: MainTabItem) {
+        if tab == selection {
+            reselectAction()?()
+        } else {
+            selection = tab
+        }
+    }
+}
+
+private struct IthacaTVTabBarItem: View {
+    let tab: MainTabItem
+    let isSelected: Bool
+    let isFocused: Bool
+
+    var body: some View {
+        Group {
+            if tab.isTVBarTool {
+                Image(systemName: tab.systemImage)
+                    .symbolRenderingMode(.monochrome)
+                    .accessibilityLabel(tab.title)
+                    .frame(width: 44)
+            } else {
+                Text(tab.title)
+                    .lineLimit(1)
+                    .fixedSize()
+            }
+        }
+        .font(.body.weight(.medium))
+        // Focus is the inverted plate (drawn by the bar), as on the Live TV
+        // date pill; the
+        // current tab is full-opacity text. No band marks the current tab:
+        // the page follows focus, so a band would only linger on the tab
+        // focus just left until the page switched.
+        .foregroundStyle(
+            isFocused
+                ? Color.ithacaBackground
+                : Color.ithacaTextPrimary.opacity(isSelected ? 1 : 0.6)
+        )
+        .padding(.horizontal, tab.isTVBarTool ? 18 : 30)
+        .padding(.vertical, 14)
+        .overlay {
+            if tab.isTVBarTool, isFocused {
+                // Centred under the item and clear of the bar's glass,
+                // without taking any room in the bar's layout.
+                GeometryReader { geometry in
+                    Text(tab.title)
+                        .font(.callout.weight(.medium))
+                        .foregroundStyle(Color.ithacaTextPrimary)
+                        .fixedSize()
+                        .padding(.horizontal, 18)
+                        .padding(.vertical, 8)
+                        .glassEffect(.regular, in: .capsule)
+                        .frame(width: geometry.size.width)
+                        .offset(y: geometry.size.height + 24)
+                }
+                .transition(.opacity)
+                .accessibilityHidden(true)
+            }
+        }
+    }
+}
+
+/// No system focus effect: `IthacaTVTabBarItem` draws its own.
+private struct IthacaTVTabBarButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .opacity(configuration.isPressed ? 0.85 : 1)
+    }
+}
+
 /// Zero-size helper that takes the Siri Remote's Back press away from the
 /// system at the root of a tab, where tvOS would otherwise leave the app.
 ///
-/// SwiftUI's `onExitCommand` cannot do this: it only fires while focus is in
-/// the tab's content, and Back with focus on the tab bar goes straight to the
-/// system. A Back-only tap recognizer on the tab bar controller's view sees
-/// the press wherever focus is in the shell, tab bar included. Anything
-/// presented on top (the player, sheets, menus) lives outside that view, so
-/// it never sees their presses.
+/// A Back-only tap recognizer on the tab bar controller's view sees the press
+/// wherever focus is in a tab's page, without each page handling it. The
+/// app's own bar sits outside that view and handles Back itself. Anything
+/// presented on top (the player, sheets, menus) lives outside it too, so it
+/// never sees their presses.
 ///
 /// The recognizer refuses the press, leaving the system's behaviour intact,
 /// whenever there is no action or the selected tab has a pushed screen: the
 /// navigation stack's own pop must win there.
-///
-/// A second recognizer takes Select while focus is on the tab bar, because
-/// tvOS's `TabView` never reports a press on the tab that is already selected.
-/// It only claims the press when the reselect action has something to do.
 private struct IthacaTVRootBackInterceptor: UIViewControllerRepresentable {
     let resolveAction: () -> (() -> Void)?
-    let resolveReselectAction: () -> (() -> Void)?
 
     func makeUIViewController(context: Context) -> IthacaTVRootBackController {
         IthacaTVRootBackController()
@@ -150,14 +344,12 @@ private struct IthacaTVRootBackInterceptor: UIViewControllerRepresentable {
 
     func updateUIViewController(_ uiViewController: IthacaTVRootBackController, context: Context) {
         uiViewController.resolveAction = resolveAction
-        uiViewController.resolveReselectAction = resolveReselectAction
         uiViewController.installIfNeeded()
     }
 }
 
 private final class IthacaTVRootBackController: UIViewController, UIGestureRecognizerDelegate {
     var resolveAction: (() -> (() -> Void)?)?
-    var resolveReselectAction: (() -> (() -> Void)?)?
 
     private weak var shellTabBarController: UITabBarController?
 
@@ -165,14 +357,6 @@ private final class IthacaTVRootBackController: UIViewController, UIGestureRecog
         let recognizer = UITapGestureRecognizer(target: self, action: #selector(handleBack))
         recognizer.allowedPressTypes = [NSNumber(value: UIPress.PressType.menu.rawValue)]
         // Presses only: a tap on the remote's touch surface is not Back.
-        recognizer.allowedTouchTypes = []
-        recognizer.delegate = self
-        return recognizer
-    }()
-
-    private lazy var reselectRecognizer: UITapGestureRecognizer = {
-        let recognizer = UITapGestureRecognizer(target: self, action: #selector(handleReselect))
-        recognizer.allowedPressTypes = [NSNumber(value: UIPress.PressType.select.rawValue)]
         recognizer.allowedTouchTypes = []
         recognizer.delegate = self
         return recognizer
@@ -188,10 +372,12 @@ private final class IthacaTVRootBackController: UIViewController, UIGestureRecog
     func installIfNeeded() {
         guard let tabBarController = resolvedTabBarController() else { return }
         guard recognizer.view !== tabBarController.view else { return }
-        for recognizer in [recognizer, reselectRecognizer] {
-            recognizer.view?.removeGestureRecognizer(recognizer)
-            tabBarController.view.addGestureRecognizer(recognizer)
-        }
+        recognizer.view?.removeGestureRecognizer(recognizer)
+        tabBarController.view.addGestureRecognizer(recognizer)
+        // Each page hides the system tab bar, but only once it has rendered,
+        // so it could show for a frame as a page first opens. The shell draws
+        // its own bar, so the system one is never drawn at all.
+        tabBarController.tabBar.alpha = 0
         shellTabBarController = tabBarController
     }
 
@@ -199,26 +385,12 @@ private final class IthacaTVRootBackController: UIViewController, UIGestureRecog
         resolveAction?()?()
     }
 
-    @objc private func handleReselect() {
-        resolveReselectAction?()?()
-    }
-
     func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive press: UIPress) -> Bool {
         guard let tabBarController = shellTabBarController,
               tabBarController.presentedViewController == nil else { return false }
         let selected = tabBarController.selectedViewController ?? tabBarController
-        if gestureRecognizer === reselectRecognizer {
-            return resolveReselectAction?() != nil && isFocusOnTabBar(of: tabBarController, selected: selected)
-        }
         guard resolveAction?() != nil else { return false }
         return !Self.hasPushedScreen(in: selected)
-    }
-
-    /// Focus is in the shell but outside the selected tab's content: on the
-    /// tab bar.
-    private func isFocusOnTabBar(of tabBarController: UITabBarController, selected: UIViewController) -> Bool {
-        guard let focused = view.window?.windowScene?.focusSystem?.focusedItem as? UIView else { return false }
-        return focused.isDescendant(of: tabBarController.view) && !focused.isDescendant(of: selected.view)
     }
 
     /// Whether any navigation stack inside `controller` shows more than its
@@ -253,125 +425,3 @@ private final class IthacaTVRootBackController: UIViewController, UIGestureRecog
     }
 }
 #endif
-
-/// Zero-size helper that keeps the tvOS tab bar tinted with
-/// `Color.ithacaTVTabBarTint`.
-///
-/// SwiftUI's `.tint` on the tvOS `TabView` is not sticky: returning from a
-/// pushed detail screen or from the full-screen player can leave the real
-/// `UITabBar` back on the inherited window tint. When the global accent was
-/// still Sunset Coral that painted the selected tab item coral. Pinning the
-/// bar's own `tintColor` makes it explicit, so it no longer inherits, and
-/// re-pinning on every shell update repairs it if SwiftUI overwrites it again.
-/// A zero-size sentinel view inside the bar catches every later tint change
-/// UIKit reports and re-pins, so the repair does not depend on SwiftUI
-/// scheduling another shell update. The window tint itself is now the same
-/// label color (`AccentColor` in the asset catalog), so even a bar that does
-/// inherit has no coral to inherit.
-private struct IthacaTVTabBarTintPin: UIViewControllerRepresentable {
-    func makeUIViewController(context: Context) -> IthacaTVTabBarTintController {
-        IthacaTVTabBarTintController()
-    }
-
-    func updateUIViewController(_ uiViewController: IthacaTVTabBarTintController, context: Context) {
-        uiViewController.pinTabBarTint()
-    }
-}
-
-private final class IthacaTVTabBarTintController: UIViewController {
-    private var hasPendingPin = false
-
-    private lazy var sentinel: IthacaTVTabBarTintSentinel = {
-        let sentinel = IthacaTVTabBarTintSentinel(frame: .zero)
-        sentinel.isUserInteractionEnabled = false
-        sentinel.backgroundColor = .clear
-        sentinel.onTintColorChange = { [weak self] in
-            self?.scheduleTabBarTintRepair()
-        }
-        return sentinel
-    }()
-
-    override func viewWillAppear(_ animated: Bool) {
-        super.viewWillAppear(animated)
-        pinTabBarTint()
-    }
-
-    override func viewDidAppear(_ animated: Bool) {
-        super.viewDidAppear(animated)
-        pinTabBarTint()
-    }
-
-    override func didMove(toParent parent: UIViewController?) {
-        super.didMove(toParent: parent)
-        pinTabBarTint()
-    }
-
-    func pinTabBarTint() {
-        applyTabBarTint()
-
-        // A navigation pop or player dismissal can re-tint the bar later in the
-        // same update pass, so take a second look once the run loop settles.
-        scheduleTabBarTintRepair()
-    }
-
-    /// Re-applies the tint on the next run loop turn. Used both after a shell
-    /// update and when the sentinel reports that the bar's tint changed, which
-    /// keeps the repair out of UIKit's own tint-change notification pass.
-    private func scheduleTabBarTintRepair() {
-        guard !hasPendingPin else { return }
-        hasPendingPin = true
-        DispatchQueue.main.async { [weak self] in
-            self?.hasPendingPin = false
-            self?.applyTabBarTint()
-        }
-    }
-
-    private func applyTabBarTint() {
-        guard let tabBar = resolvedTabBar() else { return }
-        installSentinel(in: tabBar)
-        guard tabBar.tintColor != UIColor.ithacaTVTabBarTint else { return }
-        tabBar.tintColor = .ithacaTVTabBarTint
-    }
-
-    private func installSentinel(in tabBar: UITabBar) {
-        guard sentinel.superview !== tabBar else { return }
-        sentinel.removeFromSuperview()
-        tabBar.addSubview(sentinel)
-    }
-
-    private func resolvedTabBar() -> UITabBar? {
-        if let tabBar = tabBarController?.tabBar {
-            return tabBar
-        }
-        // The shell is always hosted in a tab bar controller today; the view
-        // search only covers a host that keeps the bar outside the parent chain.
-        guard let window = view.window else { return nil }
-        return Self.firstTabBar(in: window)
-    }
-
-    private static func firstTabBar(in view: UIView) -> UITabBar? {
-        if let tabBar = view as? UITabBar {
-            return tabBar
-        }
-
-        for subview in view.subviews {
-            if let tabBar = firstTabBar(in: subview) {
-                return tabBar
-            }
-        }
-
-        return nil
-    }
-}
-
-/// Invisible subview of the tab bar. UIKit calls `tintColorDidChange()` on
-/// every subview whenever the bar's effective tint changes, explicit or
-/// inherited, which is the one hook that fires no matter who re-tinted the bar.
-private final class IthacaTVTabBarTintSentinel: UIView {
-    var onTintColorChange: (() -> Void)?
-
-    override func tintColorDidChange() {
-        super.tintColorDidChange()
-        onTintColorChange?()
-    }
-}

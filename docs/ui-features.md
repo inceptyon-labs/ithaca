@@ -48,9 +48,11 @@ in Ithaca. Read this with `docs/codebase-map.md`, `STYLE.md`, and `docs/data-and
   remaining destination flat. On iPhone, Home plus the first three visible
   content destinations stay flat and overflow content, Downloads, and Settings
   move into `MoreView` so the tab bar stays at five items. tvOS remains flat
-  with a Search tab and no Downloads tab.
+  with a Search tab and no Downloads tab. tvOS also lists Pick Something (with
+  Describe It) as its own tab after the content tabs while a movie or TV
+  library exists.
 - While Seerr is connected for the current profile, tvOS adds a Discover tab
-  before Search, and iOS/iPadOS add a Discover action (`sparkles`) beside
+  before Search, and iOS/iPadOS add a Discover action (`binoculars`) beside
   Search in Home's toolbar. See `docs/seerr-integration.md` → Discover.
 - If a preference or availability change crosses the iPhone five-tab limit,
   keep the currently selected flat destination or `MoreView` mounted until the
@@ -59,34 +61,50 @@ in Ithaca. Read this with `docs/codebase-map.md`, `STYLE.md`, and `docs/data-and
   the retired path when leaving it. The same holds for a selected Downloads tab
   whose last record is deleted or cancelled from inside it (iPad, or iPhone
   without More): it stays until the next tab change.
-- The tvOS tab shell forces monochrome symbols and a label-color tab bar tint
-  (`Color.ithacaTVTabBarTint`: `TextPrimary` in Dark mode, black in Light mode).
-  tvOS draws the selected, unfocused item's icon and title in the bar's tint, so
-  a dark tint in Dark mode reads as black-on-black; the focused item's contrast
-  against the focus plate is handled by the system, not by the tint.
-- That tint is pinned on the real `UITabBar`, at launch through the appearance
-  proxy and again from the shell on every update (`IthacaTVTabBarTintPin`), and a
-  zero-size sentinel subview inside the bar re-pins on every `tintColorDidChange`
-  UIKit reports. SwiftUI's `.tint` on a tvOS `TabView` is not sticky: a bar that
-  falls back to the inherited window tint picks up the global accent color
-  after returning from a detail screen or the player. That accent
-  (`AccentColor`) is the same label colour, so a fallback looks identical. The
-  shell clears the bar's tint off the tab content (`.tint(nil)`): an inherited
-  explicit tint makes tvOS system glass buttons go white-on-white on focus.
-- tvOS Back (Siri Remote Menu) at a tab root goes to Home, and on Home
-  scrolled down it returns focus to the hero; only Home at its top leaves the
-  app. `MainTabView.rootBackAction` decides, `IthacaTVRootBackInterceptor` (a
-  Menu-only tap recognizer on the `UITabBarController`'s view) catches the
-  press with focus in the content or on the tab bar. The recognizer refuses
-  the press whenever the selected tab has a pushed screen, checked on the real
-  `UINavigationController` because Settings rows push with
-  `NavigationLink(destination:)`, outside the tab's `NavigationPath`.
-  `onExitCommand` cannot do this: it never sees Back with focus on the tab bar.
-- tvOS Select on the current tab in the tab bar pops that tab to its root, as a
-  tap on the current tab does on iPhone. tvOS's `TabView` never reports that
-  press, so the same interceptor adds a Select recognizer that claims it only
-  with focus on the tab bar (in the shell, outside the selected tab's content)
-  and only when `MainTabView.reselectAction` has a path to pop.
+- tvOS hides the system tab bar (`toolbarVisibility(.hidden, for: .tabBar)`
+  on each tab) and draws its own floating glass bar, `IthacaTVTabBar` in
+  `MainTabShells.swift`. The system bar scrolled sideways once the tabs
+  outgrew the screen, so Home slid off the leading edge; a sidebar showed
+  everything but needed Select to switch. The `TabView` still hosts the pages,
+  so each keeps its state and lifecycle.
+  - Places (Home, libraries, Live TV) are words; tools (Pick Something,
+    Discover, Search, Settings) are symbols, with a focused tool's name in a
+    small glass caption below the bar. The bar never changes size: an earlier
+    version grew a focused tool's name inline, which shifted every later item
+    and flashed the glass capsule's bright edge as it stretched.
+  - Focus resting on a tab for 300 ms shows its page, so a swipe across the
+    bar doesn't load every page on the way. Select on the current tab pops
+    it to its root (`MainTabView.reselectAction`).
+  - The bar sits 44 pt from the top of the screen, and each page gets
+    `safeAreaPadding(.top, IthacaTVTabBar.pageClearance)` so it starts below
+    the bar, as it did below the system tab bar (the bar otherwise covered the
+    Search field). Full-bleed art, like Home's hero, still runs under it.
+  - The bar shows while focus is in it and fades out when focus moves into
+    the page. It keeps 1.1% opacity rather than 0, because the focus engine
+    skips fully transparent views and Up from the top of a page has to reach
+    it. It is a full-width focus section with `defaultFocus` on the current
+    tab, so Up lands there rather than on the nearest item.
+  - Focus state lives in the bar, not the shell: in the shell, every move
+    re-rendered all the tab pages. `IthacaTVTabBarState` (in the environment)
+    carries `hasFocus` to the pages and a focus request from the shell's Back
+    handling to the bar. Home's hero skips taking focus on appear while
+    `hasFocus` is set; otherwise sweeping onto Home pulled focus out of the
+    bar into the hero.
+  - One plate (`matchedGeometryEffect` with `isSource: false`) moves to the
+    focused item. A plate per item faded out while the next faded in, which
+    blinked.
+  - One font weight throughout, so moving focus never changes a width. The
+    system `UITabBar` is also set to alpha 0 when the Back interceptor
+    attaches, since a page hides it only once rendered. Focus
+    is the inverted `TextPrimary` plate; the current tab is full-opacity text;
+    no tint. There is no band on the current tab: the page follows focus, so
+    a band only lingered on the tab focus had just left.
+- Back (Siri Remote Menu) at a page root runs `MainTabView.rootBackAction`
+  through `IthacaTVRootBackInterceptor`, a recognizer on the
+  `UITabBarController`'s view: any tab but Home goes to Home, and Home
+  scrolled down returns to its hero. Home at its top moves focus to the bar.
+  On the bar, Back goes to Home, and on Home it leaves the app. Pushed screens
+  keep the system's pop.
 - `AppNavigationRoute` is the shared route enum. Add new top-level destinations there
   only when multiple features need to navigate to them.
 - Use `NavigationLink(value:)` with `AppNavigationRoute` for media/person/library flows.

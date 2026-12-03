@@ -60,7 +60,7 @@ struct DiscoverRootContent: View {
             }
         } else if !seerrService.isAvailableForCurrentContext {
             FeatureEmptyStateView(
-                systemImage: "sparkles",
+                systemImage: "binoculars",
                 title: "Seerr Isn't Connected",
                 message: "Connect Seerr in Settings to discover and request movies and shows."
             )
@@ -149,7 +149,7 @@ struct DiscoverPlexTitleView: View {
 struct DiscoverToolbarLink: View {
     var body: some View {
         NavigationLink(value: AppNavigationRoute.discover) {
-            Image(systemName: "sparkles")
+            Image(systemName: "binoculars")
                 .symbolRenderingMode(.monochrome)
                 .foregroundStyle(Color.primary)
         }
