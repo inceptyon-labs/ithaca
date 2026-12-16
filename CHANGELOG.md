@@ -10,6 +10,7 @@ What changed in each App Store release of Ithaca. TestFlight builds in between a
 - Hide libraries from Home, the Libraries tab and recommendations, set from Library Order
 - Apple TV tab bar is a floating glass bar that fits every tab and switches pages as focus moves; Pick Something gets its own tab; Discover uses binoculars
 - Siri search and Describe It intents; Describe It box and Include Watched on Apple TV; remove from Continue Watching on library tabs; carousel rows are full-width focus sections
+- A 4K row on movie library tabs, after Recently Added, with Show All when one library supplies every title
 
 ### Fixed
 - A subtitle picked in an Atmos remux is saved to Plex, and the saved subtitle starts the next play
