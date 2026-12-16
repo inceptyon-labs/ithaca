@@ -4,6 +4,18 @@ What changed in each App Store release of Ithaca. TestFlight builds in between a
 
 ## [Unreleased]
 
+## [1.0.3] - 2026-12-16
+
+### Added
+- Apple TV tab bar is a floating glass bar that fits every tab and switches pages as focus moves; Pick Something gets its own tab; Discover uses binoculars
+- Siri search and Describe It intents; Describe It box and Include Watched on Apple TV; remove from Continue Watching on library tabs; carousel rows are full-width focus sections
+- 4K row on movie library tabs with Show All; bump build to 8; verified DTS-HD remux on Apple TV in docs
+
+### Fixed
+- A subtitle picked in an Atmos remux is saved to Plex, and the saved subtitle starts the next play
+- Apple TV Settings no longer blanks when Seerr adds Discover; Recently Released rows sit under Recently Added; shorter Settings footers
+- A show removed from Continue Watching stays off Home and the library tabs until it is played again
+
 ## [1.0.2] - 2026-12-03
 
 ### Added
