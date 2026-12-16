@@ -9,6 +9,16 @@ struct LibraryGenreOption: Hashable, Identifiable, Sendable {
     let value: String?
 }
 
+/// A fixed resolution filter on a library grid. The Movies tab's 4K row opens
+/// its library's grid with one.
+struct LibraryResolutionFilter: Hashable, Sendable {
+    static let fourK = LibraryResolutionFilter(title: "4K", value: "4k")
+
+    let title: String
+    /// The value of Plex's `resolution` filter (`/library/sections/{id}/resolution`).
+    let value: String
+}
+
 enum LibrarySortOption: String, CaseIterable, Identifiable {
     case titleAscending
     case titleDescending
@@ -89,6 +99,8 @@ final class LibraryItemsViewModel {
     /// When set, every fetch is scoped to this collection (used for the
     /// per-channel grids of video libraries).
     private let collection: PlexLibraryCollection?
+    /// When set, every fetch keeps only titles with a file at this resolution.
+    private let resolution: LibraryResolutionFilter?
     private let preferredInitialGenre: LibraryGenreOption?
     private let preferLocalGenreFiltering: Bool
     private let unwatchedFilterStore: LibraryUnwatchedFilterStore
@@ -140,6 +152,7 @@ final class LibraryItemsViewModel {
         library: PlexLibrary,
         plexService: PlexService,
         collection: PlexLibraryCollection? = nil,
+        resolution: LibraryResolutionFilter? = nil,
         initialGenre: LibraryGenreOption? = nil,
         preferLocalGenreFiltering: Bool = false,
         unwatchedFilterStore: LibraryUnwatchedFilterStore = LibraryUnwatchedFilterStore()
@@ -147,6 +160,7 @@ final class LibraryItemsViewModel {
         self.library = library
         self.plexService = plexService
         self.collection = collection
+        self.resolution = resolution
         self.preferredInitialGenre = initialGenre
         self.preferLocalGenreFiltering = preferLocalGenreFiltering
         self.selectedGenre = initialGenre ?? .all
@@ -175,6 +189,10 @@ final class LibraryItemsViewModel {
             return collection.title
         }
 
+        if let resolution {
+            return selectedGenre == .all ? resolution.title : "\(resolution.title) \(selectedGenre.title)"
+        }
+
         return selectedGenre == .all ? library.title : selectedGenre.title
     }
 
@@ -194,7 +212,7 @@ final class LibraryItemsViewModel {
         if showsUnwatchedOnly {
             return selectedGenre == .all ? "You're all caught up" : "No unwatched titles"
         }
-        guard selectedGenre == .all else { return "No matching titles" }
+        guard selectedGenre == .all, resolution == nil else { return "No matching titles" }
         return collection == nil ? "This library is empty" : "This collection is empty"
     }
 
@@ -412,12 +430,16 @@ final class LibraryItemsViewModel {
     /// The query's filters Plex applies; the genre is left out when it is
     /// matched locally instead.
     private func serverFilters(for query: LibraryItemsQuery, includingGenre: Bool) -> [String: String] {
-        LibraryUnwatchedFilter.serverFilters(
+        var filters = LibraryUnwatchedFilter.serverFilters(
             libraryType: library.libraryType,
             collectionKey: collection?.key,
             unwatchedOnly: query.unwatchedOnly,
             genreValue: includingGenre ? query.genreValue : nil
         )
+        if let resolution {
+            filters["resolution"] = resolution.value
+        }
+        return filters
     }
 
     private func fetchServerFilteredItems(start: Int, count: Int, query: LibraryItemsQuery) async throws -> [PlexItem] {

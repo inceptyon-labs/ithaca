@@ -149,6 +149,10 @@ struct LibraryRecommendationsView: View {
                                 rediscoverSection
                             }
                         } else {
+                            if !viewModel.fourKItems.isEmpty {
+                                fourKSection
+                            }
+
                             ForEach(viewModel.personalizedShelves) { shelf in
                                 if !shelf.items.isEmpty {
                                     personalizedShelfSection(shelf)
@@ -274,6 +278,31 @@ struct LibraryRecommendationsView: View {
             horizontalPadding: IthacaPosterMetrics.libraryPageHorizontalPadding,
             showAllRoute: shelf.showAllLibrary.map {
                 AppNavigationRoute.libraryGenre(library: $0, genre: shelf.genre)
+            },
+            subtitle: { viewModel.subtitle(for: $0) },
+            posterURL: { item, width, height in
+                viewModel.posterURL(for: item, width: width, height: height)
+            }
+        ) { item in
+            PlexItemContextMenuContent(
+                item: item,
+                onMarkWatched: {
+                    Task { await viewModel.setWatched(true, for: item) }
+                },
+                onMarkUnwatched: {
+                    Task { await viewModel.setWatched(false, for: item) }
+                }
+            )
+        }
+    }
+
+    private var fourKSection: some View {
+        PlexItemPosterCarouselSection(
+            title: LibraryResolutionFilter.fourK.title,
+            items: viewModel.fourKItems,
+            horizontalPadding: IthacaPosterMetrics.libraryPageHorizontalPadding,
+            showAllRoute: viewModel.fourKShowAllLibrary.map {
+                AppNavigationRoute.libraryResolution(library: $0, resolution: .fourK)
             },
             subtitle: { viewModel.subtitle(for: $0) },
             posterURL: { item, width, height in

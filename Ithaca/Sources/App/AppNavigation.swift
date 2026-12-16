@@ -9,6 +9,7 @@ enum AppNavigationRoute: Hashable {
     case discover
     case library(PlexLibrary)
     case libraryGenre(library: PlexLibrary, genre: LibraryGenreOption)
+    case libraryResolution(library: PlexLibrary, resolution: LibraryResolutionFilter)
     case libraryCollection(library: PlexLibrary, collection: PlexLibraryCollection)
     case libraryRecommendations(PlexLibrary)
     case hub(PlexHub)
@@ -132,6 +133,8 @@ struct AppNavigationDestinationView: View {
                 initialGenre: genre,
                 preferLocalGenreFiltering: true
             )
+        case .libraryResolution(let library, let resolution):
+            LibraryItemsView(library: library, plexService: plexService, resolution: resolution)
         case .libraryCollection(let library, let collection):
             LibraryCollectionItemsView(library: library, collection: collection)
         case .libraryRecommendations(let library):

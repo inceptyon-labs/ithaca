@@ -990,6 +990,12 @@ in Ithaca. Read this with `docs/codebase-map.md`, `STYLE.md`, and `docs/data-and
   recently-added expansion, and personalized shelves from `LibraryRecommendationEngine`
   merged per genre (`LibraryRecommendationLoadResult.merging`). A merged personalized
   row has no "Show All" because no single library list is behind it.
+- Movie libraries also get a "4K" row after Recently Added / Recently Released: the
+  newest titles with a 4K file (`getLibraryItems` with `resolution=4k`, sorted by date
+  added), per library, merged with `PlexItemMerge.interleave`. A title with both a
+  1080p and a 4K version counts. "Show All" opens `LibraryItemsView` with
+  `LibraryResolutionFilter.fourK` (`AppNavigationRoute.libraryResolution`), only when
+  one library supplied every title in the row.
 - A failing server never blanks the others: the sections load commits per server and
   only throws when every server failed.
 - `.video` libraries never run the genre engine. Their shelves come from

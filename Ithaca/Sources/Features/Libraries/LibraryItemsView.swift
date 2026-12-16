@@ -13,6 +13,7 @@ struct LibraryItemsView: View {
         library: PlexLibrary,
         plexService: PlexService,
         collection: PlexLibraryCollection? = nil,
+        resolution: LibraryResolutionFilter? = nil,
         initialGenre: LibraryGenreOption? = nil,
         preferLocalGenreFiltering: Bool = false
     ) {
@@ -20,6 +21,7 @@ struct LibraryItemsView: View {
             library: library,
             plexService: plexService,
             collection: collection,
+            resolution: resolution,
             initialGenre: initialGenre,
             preferLocalGenreFiltering: preferLocalGenreFiltering
         ))

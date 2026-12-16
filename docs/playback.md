@@ -429,8 +429,11 @@ so the whole live HUD is derived from one instant.
   HDR; VLCKit would decode the same track but show SDR. Verified 2026-11-04
   against PMS on a UHD remux (HEVC HDR10 + DTS-HD MA 5.1): Plex copied the
   video and produced 48 kHz 24-bit 6-channel FLAC, and AVPlayer on macOS
-  played it. Not yet verified: playback on tvOS/iOS hardware, and whether a
-  7.1 source stays 7.1. If the converted remux fails on the engine,
+  played it. Verified 2026-12-14 on an Apple TV 4K (Ithaca 1.0.2) with a UHD
+  remux of the same kind: Plex copied the video, converted the DTS-HD MA 5.1
+  track to 6-channel FLAC, and AVPlayer played it. Not yet verified: playback
+  on iOS hardware, and whether a 7.1 source stays 7.1. If the converted remux
+  fails on the engine,
   `isAudioConversionRemuxSuppressed` keeps the item on direct play. TrueHD
   with a copyable sibling still remuxes the sibling at startup (see "Dolby
   TrueHD decoding").

@@ -46,6 +46,11 @@ final class LibraryRecommendationsViewModel {
     private(set) var personalizedShelves: [LibraryPersonalizedShelf] = []
     private(set) var channelShelves: [LibraryChannelRow] = []
     private(set) var rediscoverItems: [PlexItem] = []
+    /// Movie libraries: the newest titles with a 4K file, across libraries.
+    private(set) var fourKItems: [PlexItem] = []
+    /// The library the 4K row's "Show All" opens: only when every title in it
+    /// came from one library.
+    private(set) var fourKShowAllLibrary: PlexLibrary?
     /// Continue Watching as the servers last sent it.
     private var loadedContinueWatching: [PlexItem] = []
     /// Without what was removed this session, here or on another screen
@@ -105,6 +110,7 @@ final class LibraryRecommendationsViewModel {
         !personalizedShelves.isEmpty ||
         !channelShelves.isEmpty ||
         !rediscoverItems.isEmpty ||
+        !fourKItems.isEmpty ||
         !continueWatching.isEmpty
     }
 
@@ -162,6 +168,8 @@ final class LibraryRecommendationsViewModel {
                 personalizedShelves = []
                 channelShelves = []
                 rediscoverItems = []
+                fourKItems = []
+                fourKShowAllLibrary = nil
                 loadedContinueWatching = []
             }
             if isInitialLoad {
@@ -177,6 +185,7 @@ final class LibraryRecommendationsViewModel {
     private func loadStandardLibraryContent(isInitialLoad: Bool, generation: Int) async throws {
         async let fetchedHubsTask = fetchLibraryHubs()
         async let personalizedShelvesTask = loadPersonalizedShelves()
+        async let fourKTask = loadFourKShelf()
 
         let fetched = await fetchedHubsTask
         let processedHubs = await processHubs(fetched.hubs)
@@ -185,6 +194,7 @@ final class LibraryRecommendationsViewModel {
             recommendationResult.shelves,
             excluding: processedHubs.continueWatching
         )
+        let fourK = await fourKTask
 
         if filteredPersonalizedShelves.isEmpty {
             libraryRecommendationsLogger.debug("\(recommendationResult.diagnostics.summary, privacy: .public)")
@@ -193,7 +203,7 @@ final class LibraryRecommendationsViewModel {
         guard !Task.isCancelled, generation == loadGeneration else { return }
 
         if isInitialLoad, fetched.allFailed,
-           processedHubs.hubs.isEmpty, filteredPersonalizedShelves.isEmpty {
+           processedHubs.hubs.isEmpty, filteredPersonalizedShelves.isEmpty, fourK.items.isEmpty {
             throw LibraryHubsUnavailableError()
         }
 
@@ -202,7 +212,8 @@ final class LibraryRecommendationsViewModel {
         guard isInitialLoad
             || !processedHubs.hubs.isEmpty
             || !processedHubs.continueWatching.isEmpty
-            || !filteredPersonalizedShelves.isEmpty else {
+            || !filteredPersonalizedShelves.isEmpty
+            || !fourK.items.isEmpty else {
             return
         }
 
@@ -211,6 +222,8 @@ final class LibraryRecommendationsViewModel {
             self.personalizedShelves = filteredPersonalizedShelves
             self.channelShelves = []
             self.rediscoverItems = []
+            self.fourKItems = fourK.items
+            self.fourKShowAllLibrary = fourK.showAllLibrary
             self.loadedContinueWatching = processedHubs.continueWatching
             self.continueWatchingTitle = processedHubs.continueWatchingTitle
         }
@@ -249,6 +262,8 @@ final class LibraryRecommendationsViewModel {
             self.personalizedShelves = []
             self.channelShelves = videoShelves.channelShelves
             self.rediscoverItems = videoShelves.rediscoverItems
+            self.fourKItems = []
+            self.fourKShowAllLibrary = nil
             self.loadedContinueWatching = processedHubs.continueWatching
             self.continueWatchingTitle = processedHubs.continueWatchingTitle
         }
@@ -286,6 +301,49 @@ final class LibraryRecommendationsViewModel {
             let ordered = results.sorted { $0.0 < $1.0 }.map(\.1)
             return (ordered.map { $0 ?? [] }, ordered.allSatisfy { $0 == nil })
         }
+    }
+
+    /// The newest titles with a 4K file (Plex's `resolution=4k` filter), from
+    /// every movie library this screen covers, merged. A Plex item holding both
+    /// a 1080p and a 4K file counts. Show libraries have no such row: Plex
+    /// filters a show section by the show, not its episodes' files.
+    private func loadFourKShelf() async -> (items: [PlexItem], showAllLibrary: PlexLibrary?) {
+        guard library.libraryType == .movie else { return ([], nil) }
+
+        let service = plexService
+        let count = maxRecentlyAddedItems
+        let libraries = self.libraries
+        let filter = LibraryResolutionFilter.fourK
+
+        let lists = await withTaskGroup(of: (Int, [PlexItem]).self) { group in
+            for (index, library) in libraries.enumerated() {
+                group.addTask {
+                    let items = (try? await service.getLibraryItems(
+                        sectionId: library.key,
+                        size: count,
+                        sort: LibrarySortOption.addedAtDescending.plexValue,
+                        filters: ["resolution": filter.value],
+                        serverID: library.serverID
+                    )) ?? []
+                    return (index, items)
+                }
+            }
+
+            var results: [(Int, [PlexItem])] = []
+            for await result in group {
+                results.append(result)
+            }
+            return results.sorted { $0.0 < $1.0 }.map(\.1)
+        }
+
+        let merged = PlexItemMerge.interleave(lists)
+        plexService.registerAlternates(merged.alternates)
+
+        let contributing = zip(libraries, lists).filter { !$0.1.isEmpty }.map(\.0)
+        return (
+            Array(merged.items.prefix(count)),
+            contributing.count == 1 ? contributing[0] : nil
+        )
     }
 
     private func loadPersonalizedShelves() async -> LibraryRecommendationLoadResult {
