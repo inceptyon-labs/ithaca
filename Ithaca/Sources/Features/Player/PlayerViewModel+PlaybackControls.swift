@@ -99,11 +99,15 @@ extension PlayerViewModel {
     private func updateUpNextPosterNotification() {
         guard !isScrubbing else { return }
 
-        let markerID = reachedCreditsMarker?.id
-        guard markerID != lastNotifiedCreditsMarkerID else { return }
+        let marker = reachedCreditsMarker
+        guard marker?.id != lastNotifiedCreditsMarkerID else { return }
+        // A seek into the credits counts once it lands; until then its
+        // countdown could start the next episode before they are on screen. A
+        // seek out of them takes the poster down right away.
+        guard marker == nil || !engine.isSeekPending else { return }
 
-        lastNotifiedCreditsMarkerID = markerID
-        upNextPosterHandler?(reachedCreditsMarker)
+        lastNotifiedCreditsMarkerID = marker?.id
+        upNextPosterHandler?(marker)
     }
 
     func togglePlayPause() {
@@ -255,6 +259,15 @@ extension PlayerViewModel {
         scrubPosition = clampedSeekPosition(position)
     }
 
+    /// Moves the scrub target by a share of the play bar's span, stopping at
+    /// the bar's ends.
+    func moveScrub(byTrackFraction fraction: Double) {
+        let range = timelineRange
+        let span = range.upperBound - range.lowerBound
+        guard span > 0 else { return }
+        updateScrub(to: min(max(scrubPosition + span * fraction, range.lowerBound), range.upperBound))
+    }
+
     func endScrub() {
         commitScrub(shouldPlay: false)
     }
@@ -263,6 +276,9 @@ extension PlayerViewModel {
         let targetPosition = scrubPosition
         // Final position the user deliberately chose — seek frame-accurately.
         engine.seek(to: targetPosition, precise: true)
+        // Not left to the next sync: until then the bar would drop back to
+        // where the scrub started.
+        currentTime = engine.currentTime
         isScrubbing = false
 
         if shouldPlay {
@@ -361,6 +377,7 @@ extension PlayerViewModel {
         let clampedPosition = clampedSeekPosition(position)
 
         engine.seek(to: clampedPosition, precise: precise)
+        currentTime = engine.currentTime
 
         if revealControls {
             touchControls()
@@ -597,16 +614,20 @@ extension PlayerViewModel {
             return
         }
 
-        if isBuffering, stalledPlaybackStartedAt == nil {
-            stalledPlaybackStartedAt = now
-        } else if !isBuffering {
+        // `isBuffering` survives a pause on AVPlayer. A pause is not a stall,
+        // and the wait starts over on resume.
+        if !isBuffering || state == .paused {
             stalledPlaybackStartedAt = nil
+        } else if stalledPlaybackStartedAt == nil {
+            stalledPlaybackStartedAt = now
         }
     }
 
     private func recoverStalledPlaybackIfNeeded(now: Date) {
+        // Recovery reopens the stream playing, so never while paused.
         guard hasStartedPlayback,
               isBuffering,
+              state != .paused,
               playbackError == nil,
               stallRecoveryAttempts < Self.maxStallRecoveryAttempts else {
             return

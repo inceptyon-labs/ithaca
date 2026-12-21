@@ -118,6 +118,10 @@ final class AVPlayerEngine: NSObject, PlaybackEngine {
     /// Bumped by every caller seek, so the initial resume seek can tell it was
     /// superseded rather than failed.
     private var seekGeneration = 0
+    /// Target of a caller seek that has not landed yet. The player keeps
+    /// reporting, and can keep playing from, the old position until it does.
+    private var pendingSeekTarget: TimeInterval?
+    var isSeekPending: Bool { pendingSeekTarget != nil }
     private var hasReportedPlaybackEnded = false
     private var currentAttemptContext: PlaybackAttemptContext?
     private var currentSource: PlaybackSource?
@@ -201,6 +205,7 @@ final class AVPlayerEngine: NSObject, PlaybackEngine {
         error = nil
         isBuffering = true
         currentTime = 0
+        pendingSeekTarget = nil
         duration = 0
         seekableTimeRange = nil
         availableAudioTracks = []
@@ -342,6 +347,7 @@ final class AVPlayerEngine: NSObject, PlaybackEngine {
         state = .stopped
         isBuffering = false
         currentTime = 0
+        pendingSeekTarget = nil
         duration = 0
         seekableTimeRange = nil
         availableAudioTracks = []
@@ -384,20 +390,38 @@ final class AVPlayerEngine: NSObject, PlaybackEngine {
             guard currentTime > 0 || (pendingStartPosition ?? 0) <= 0 else { return }
             pendingStartPosition = target
         }
-        // Publish the target straight away, as VLCKit does. The periodic
-        // observer only reports once the seek resolves, so without this the
-        // play bar (and the marker state derived from it) keeps describing the
-        // pre-seek position while the seek is in flight. A seek that lands
-        // elsewhere corrects itself on the next observer tick.
+        // Publish the target straight away and hold it until the seek lands,
+        // as VLCKit does. The periodic observer reports the pre-seek position
+        // while the seek is in flight, which pulled the play bar (and the
+        // marker state derived from it) back to where the seek started.
         currentTime = target
+        pendingSeekTarget = target
         seekGeneration += 1
+        let generation = seekGeneration
+        let seekEnded: @Sendable (Bool) -> Void = { [weak self] finished in
+            Task { @MainActor [weak self] in
+                guard let self, self.seekGeneration == generation else { return }
+                self.pendingSeekTarget = nil
+                // While paused the observer has already reported the landing,
+                // and a tolerant seek can land off target.
+                let landed = CMTimeGetSeconds(self.player.currentTime())
+                if finished, landed.isFinite, (self.pendingStartPosition ?? 0) <= 0 {
+                    self.currentTime = landed
+                }
+            }
+        }
 
         let time = CMTime(seconds: position, preferredTimescale: 1000)
         if precise {
-            player.seek(to: time, toleranceBefore: .zero, toleranceAfter: .zero)
+            player.seek(to: time, toleranceBefore: .zero, toleranceAfter: .zero, completionHandler: seekEnded)
         } else {
             let tolerance = CMTime(seconds: 2, preferredTimescale: 1000)
-            player.seek(to: time, toleranceBefore: tolerance, toleranceAfter: tolerance)
+            player.seek(
+                to: time,
+                toleranceBefore: tolerance,
+                toleranceAfter: tolerance,
+                completionHandler: seekEnded
+            )
         }
     }
 
@@ -434,6 +458,7 @@ final class AVPlayerEngine: NSObject, PlaybackEngine {
         state = .loading
         isBuffering = true
         pendingStartPosition = recoveryPosition
+        pendingSeekTarget = nil
         isAwaitingStartSeek = true
         hasReportedPlaybackEnded = false
         requestedAudioOption = selectedAudioTrackID.flatMap { audioOptionsByID[$0] } ?? requestedAudioOption
@@ -514,9 +539,9 @@ final class AVPlayerEngine: NSObject, PlaybackEngine {
 
         // Force AVPlayer to decode and display the current keyframe now,
         // so the frame is already visible before the user presses play.
-        // A pending resume seek renders the frame itself; re-seeking to the
-        // pre-resume position would supersede it.
-        guard (pendingStartPosition ?? 0) <= 0 else { return }
+        // A pending resume or caller seek renders the frame itself; re-seeking
+        // to the position before it would supersede it.
+        guard (pendingStartPosition ?? 0) <= 0, !isSeekPending else { return }
         // A playing item renders its next frame anyway, and on AirPlay the
         // seek would make the receiver rebuffer.
         guard player.timeControlStatus == .paused, !isExternalPlaybackActive else { return }
@@ -831,8 +856,8 @@ final class AVPlayerEngine: NSObject, PlaybackEngine {
             guard seconds.isFinite else { return }
             let seekableRange = self?.player.currentItem?.seekableTimeRanges.last?.timeRangeValue
             Task { @MainActor [weak self] in
-                // Hold the published resume target until the resume seek lands.
-                if (self?.pendingStartPosition ?? 0) <= 0 {
+                // Hold a published resume or seek target until its seek lands.
+                if (self?.pendingStartPosition ?? 0) <= 0, self?.pendingSeekTarget == nil {
                     self?.currentTime = seconds
                 }
                 if let seekableRange {
@@ -940,6 +965,11 @@ final class AVPlayerEngine: NSObject, PlaybackEngine {
     }
 
     private func recoveryStartPosition(for source: PlaybackSource) -> TimeInterval {
+        // Until a seek lands the player reads the position before it, which on
+        // an item reopened by an earlier recovery is 0:00.
+        if let pendingSeekTarget { return pendingSeekTarget }
+        if let pendingStartPosition, pendingStartPosition > 0 { return pendingStartPosition }
+
         let observedTime = CMTimeGetSeconds(player.currentTime())
         let engineTime = observedTime.isFinite ? observedTime : currentTime
         let fallback = source.startPosition ?? 0

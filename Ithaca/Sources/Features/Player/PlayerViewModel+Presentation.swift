@@ -54,11 +54,6 @@ extension PlayerViewModel {
         return min(max((position - range.lowerBound) / span, 0), 1)
     }
 
-    func timelinePosition(for progress: Double) -> TimeInterval {
-        let range = timelineRange
-        return range.lowerBound + (range.upperBound - range.lowerBound) * min(max(progress, 0), 1)
-    }
-
     /// True while the viewer is watching the live edge. Measured against the
     /// projected live edge (see `LiveEdgeClock`) rather than the HLS seekable
     /// bound, which steps by a segment at a time and used to flip this — and

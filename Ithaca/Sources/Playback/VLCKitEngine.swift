@@ -348,6 +348,7 @@ final class VLCKitEngine: NSObject, PlaybackEngine {
     private var suppressPlaybackEndedEvent = false
     private var ignoreNextStoppedEvent = false
     private var pendingSeekTarget: TimeInterval?
+    var isSeekPending: Bool { pendingSeekTarget != nil }
     /// Count of consecutive accepted, advancing time updates while playing
     /// with no seek in flight. Reset by anything that truly disturbs the
     /// pipeline (load, seek, pause, stall recovery) — but deliberately NOT
@@ -991,6 +992,11 @@ final class VLCKitEngine: NSObject, PlaybackEngine {
     func seek(to position: TimeInterval) {
         let clampedPosition = clampedCoordinatedSeekPosition(position)
         guard coordinatedItemIdentifier == nil else {
+            // The group sends the seek back as a command a moment later. Hold
+            // the target until then, or the play bar drops back in between.
+            pendingSeekTarget = clampedPosition
+            pendingSeekStartedAt = Date()
+            currentTime = clampedPosition
             delegatingPlaybackCoordinator.coordinateSeek(
                 to: CMTime(seconds: clampedPosition, preferredTimescale: 1_000),
                 options: []

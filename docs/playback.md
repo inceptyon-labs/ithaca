@@ -805,6 +805,8 @@ so the whole live HUD is derived from one instant.
   identifier delegate. VLCKit uses `AVDelegatingPlaybackCoordinator`; local UI
   play, pause, and seek requests go through the coordinator, while delegate
   commands apply directly to libvlc and honor the supplied host-clock start.
+  A VLCKit seek request holds its target like a local seek until the group's
+  command arrives (1.5 s at most), so the play bar does not drop back.
   This permits mixed AVPlayer/VLCKit groups.
 - Engine attachment is idempotent for the same engine/item/session. Initial
   activity publication must not reattach an already connected engine: VLCKit's
@@ -1324,10 +1326,14 @@ so the whole live HUD is derived from one instant.
     landed off target, with the clock running, is accepted after 1.5 s. The
     window is bounded so a seek that never lands cannot freeze the readout
     (stall recovery takes over at 12 s). `AVPlayerEngine.seek` publishes its
-    target the same way; its periodic observer only reports once the seek
-    resolves. While the initial resume seek is pending, `currentTime` holds
-    the resume target from the moment the item is ready (so a relative skip
-    lands at resume + offset), and a resume seek superseded by a newer seek is
+    target the same way and holds it (`pendingSeekTarget`) until the seek's
+    completion handler runs: its periodic observer keeps reporting the old
+    position, which can go on playing, until then. Stall recovery reopens at
+    the held target, or at the pending resume position when an earlier
+    recovery's item has not reached it yet; the player itself reads 0:00
+    there. While the initial resume seek is pending,
+    `currentTime` holds the resume target from the moment the item is ready
+    (so a relative skip lands at resume + offset), and a resume seek superseded by a newer seek is
     not treated as a failure. A caller seek made between `load` (or stall
     recovery) and the resume seek replaces the resume position, so the ready
     path seeks there instead of jumping back. Before the item of an initial
@@ -1539,7 +1545,9 @@ so the whole live HUD is derived from one instant.
   filter (libvlc leaves fast-seek sources to the OS cache), and remote
   sources keep the default.
 - Both engines implement stall recovery by reloading/restarting near the
-  observed position. Keep recovery behavior engine-specific.
+  observed position. Keep recovery behavior engine-specific. It reopens the
+  stream playing, so the view model never runs it while paused, and the 12 s
+  wait starts over on resume (AVPlayer's `isBuffering` survives a pause).
 - VLCKit also watches for a frozen picture while the clock and audio run
   (`watchPictureFreeze`; seen once on tvOS, cause unconfirmed), which the view
   model's stall recovery cannot see because the clock runs. The signal is
@@ -1748,11 +1756,20 @@ so the whole live HUD is derived from one instant.
   the live `viewModel` / `hudController` explicitly, never `self`, which would
   pin the struct and the throwaway model it carries.
 - `PlayerSessionView` loads Plex scrub-preview BIF data for online playback
-  parts when available. iOS shows a thumbnail popup while dragging the seek
-  bar; tvOS shows it above the grown playhead while scrubbing (see "tvOS Play
-  Bar"). The playhead and thumbnail move during the swipe, but the video
+  parts when available. iOS shows a thumbnail popup above the playhead while
+  dragging the seek bar; tvOS shows it above the grown playhead while
+  scrubbing (see "tvOS Play Bar"). The playhead and thumbnail move during the swipe, but the video
   position keeps tracking actual playback until Select commits. If BIF loading
   or parsing fails, the controls keep their existing no-preview behavior.
+- The iOS seek bar (`PlayerSeekBar`) drags relative to the playhead: touching
+  it does not move it and a tap does not seek. The scrub starts after 4 pt of
+  sideways travel, then moves one bar width per bar width of finger travel,
+  slowing as the finger moves off the bar vertically (full speed within 50 pt,
+  half at 100 pt, a quarter at 200 pt). Do not map the touch location to a
+  position: on an iPhone in portrait one point is about 18 s of a 2-hour movie.
+- `commitScrub` and `seek(to:)` copy `engine.currentTime` into the view model
+  right after seeking. Left to the next 0.25 s sync, the bar flashed the old
+  position on every release.
 - Intro auto-skip honors `AutoSkipIntroMode`: off, always, or always except
   episode 1 of a season. The episode check comes from the active
   `PlexMediaDetails.index`, so missing episode numbers are treated as not the
@@ -2012,7 +2029,8 @@ so the whole live HUD is derived from one instant.
 - `flushTimelineForScenePhase` reports on inactive/background and asks engines
   to refresh rendering only when the app returns from background (Control
   Center and Notification Center only make the scene inactive). AVPlayer's
-  re-render seek runs only while paused and not on AirPlay.
+  re-render seek runs only while paused, not on AirPlay, and not while another
+  seek is pending, which it would undo.
 - Finalization sends a stopped timeline, updates now-playing, stops the engine,
   and ends the now-playing session. The stopped timeline and scrobble are kept
   as `finalWritesTask`; `awaitFinalWrites()` (at most 5 s) lets a detail page
@@ -2020,7 +2038,9 @@ so the whole live HUD is derived from one instant.
 - Live TV finalization sends stopped but never marks a program watched or
   scrobbles it; its HLS clock is a sliding window rather than item progress.
 - Scrobble happens once when progress exceeds 90 percent of duration, either
-  during periodic reporting or during finalization.
+  during periodic reporting or during finalization. Periodic reporting waits
+  for a pending seek to land (`PlaybackEngine.isSeekPending`); the reported
+  position is the seek's target either way.
 - Local-download playback does not call Plex directly. It records progress or
   watch state in `OfflinePlaybackSyncManager`, which syncs pending actions when
   the matching server is available.
@@ -2073,7 +2093,8 @@ so the whole live HUD is derived from one instant.
   first, like the episode's end; a download session uses the next downloaded
   episode only while its server is not connected) and raises the poster. `reachedCreditsMarker` stays set from the marker start through the end
   of the episode (based on actual playback time), and clears if the user seeks
-  back before the credits, which dismisses the poster. The poster's `mode` is
+  back before the credits, which dismisses the poster. A seek into the credits
+  raises the poster once it lands; one out of them dismisses it right away. The poster's `mode` is
   computed once from preferences:
   - `timedAutoplay` (continuous play + auto-skip credits on): a pause-aware
     countdown of `continuousPlayCountdown` runs; on expiry the next episode plays

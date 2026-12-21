@@ -155,7 +155,7 @@ extension PlaybackCoordinator {
             )
         }
 
-        if activeLiveTVContext == nil, canScrobbleAtCurrentPart,
+        if activeLiveTVContext == nil, canScrobbleAtCurrentPart, !engine.isSeekPending,
            !hasScrobbled, durationMs > 0, timeMs > Int(Double(durationMs) * 0.9) {
             hasScrobbled = true
             if activePlaybackUsesLocalDownload {

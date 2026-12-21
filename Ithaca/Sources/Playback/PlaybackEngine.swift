@@ -148,6 +148,10 @@ protocol PlaybackEngine: AnyObject {
 
     var state: PlaybackState { get }
     var currentTime: TimeInterval { get }
+    /// Whether a requested seek has yet to land. `currentTime` already reads
+    /// its target, so anything that acts on having reached a position (credits,
+    /// scrobbling) waits for this to clear.
+    var isSeekPending: Bool { get }
     var duration: TimeInterval { get }
     /// The currently seekable media-time window. Live HLS commonly starts
     /// above zero and advances at its upper edge as Plex appends segments.
@@ -248,6 +252,8 @@ extension PlaybackEngine {
     var seekableTimeRange: ClosedRange<TimeInterval>? {
         duration > 0 ? 0...duration : nil
     }
+
+    var isSeekPending: Bool { false }
 
     var playbackDiagnostics: [PlaybackEngineDiagnostic] { [] }
     func setVideoFillEnabled(_ enabled: Bool) {}

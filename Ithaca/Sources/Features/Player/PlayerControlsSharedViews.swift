@@ -161,7 +161,17 @@ struct PlayerSeekBar: View {
 
     private let trackHeight: CGFloat = 8
     #if !os(tvOS)
+    /// Sideways travel before a touch becomes a scrub, so a tap on the bar
+    /// never seeks.
+    private static let dragSlop: CGFloat = 4
+    /// How far the finger can drift off the bar before the scrub slows down.
+    private static let fullSpeedDistance: CGFloat = 50
+    private static let minimumDragSpeed: CGFloat = 0.1
+
     @GestureState private var isDragging = false
+    /// Where the finger was at the last scrub step; nil until the drag has
+    /// passed `dragSlop`.
+    @State private var lastDragX: CGFloat?
     #endif
 
     init(
@@ -196,21 +206,19 @@ struct PlayerSeekBar: View {
                     seekTrack(playedWidth: playedWidth, totalWidth: width).gesture(
                         DragGesture(minimumDistance: 0)
                             .updating($isDragging) { _, state, _ in state = true }
-                            .onChanged { value in
-                                guard width > 0 else { return }
-                                if !viewModel.isScrubbing {
-                                    viewModel.beginScrub()
-                                }
-                                let fraction = max(0, min(1, value.location.x / width))
-                                viewModel.updateScrub(to: viewModel.timelinePosition(for: fraction))
-                            }
-                            .onEnded { _ in
-                                if viewModel.isScrubbing { viewModel.endScrub() }
-                            }
+                            .onChanged { drag($0, trackWidth: width) }
+                            .onEnded { _ in endDrag() }
                     )
                     // A system-cancelled drag resets `isDragging` without calling `onEnded`.
                     .onChange(of: isDragging) { _, dragging in
-                        if !dragging, viewModel.isScrubbing { viewModel.endScrub() }
+                        if dragging {
+                            // Keeps the HUD up under a finger that has not
+                            // moved far enough to scrub yet.
+                            viewModel.beginControlsInteractionHold()
+                        } else {
+                            endDrag()
+                            viewModel.endControlsInteractionHold()
+                        }
                     }
                 } else {
                     seekTrack(playedWidth: playedWidth, totalWidth: width)
@@ -246,6 +254,39 @@ struct PlayerSeekBar: View {
         }
         .frame(height: 32)
     }
+
+    #if !os(tvOS)
+    /// Moves the scrub by how far the finger travelled since the last step, so
+    /// touching the bar never moves it.
+    private func drag(_ value: DragGesture.Value, trackWidth: CGFloat) {
+        guard trackWidth > 0 else { return }
+
+        let previousX: CGFloat
+        if let lastDragX {
+            previousX = lastDragX
+        } else {
+            let travel = value.translation.width
+            guard abs(travel) > Self.dragSlop else { return }
+            viewModel.beginScrub()
+            previousX = value.startLocation.x + (travel < 0 ? -Self.dragSlop : Self.dragSlop)
+        }
+
+        lastDragX = value.location.x
+        let speed = Self.dragSpeed(verticalDistance: abs(value.translation.height))
+        viewModel.moveScrub(byTrackFraction: (value.location.x - previousX) * speed / trackWidth)
+    }
+
+    private func endDrag() {
+        lastDragX = nil
+        if viewModel.isScrubbing { viewModel.endScrub() }
+    }
+
+    /// Fine scrubbing: full speed near the bar, half at 100 pt away, a quarter
+    /// at 200 pt.
+    static func dragSpeed(verticalDistance: CGFloat) -> CGFloat {
+        min(1, max(minimumDragSpeed, fullSpeedDistance / verticalDistance))
+    }
+    #endif
 
     private func seekTrack(playedWidth: CGFloat, totalWidth: CGFloat) -> some View {
         ZStack(alignment: .leading) {
