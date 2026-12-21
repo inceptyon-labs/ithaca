@@ -4,6 +4,11 @@ What changed in each App Store release of Ithaca. TestFlight builds in between a
 
 ## [Unreleased]
 
+## [1.0.4] - 2026-12-21
+
+### Fixed
+- Scrubbing holds the target until the seek lands, the iOS bar drags relative to the playhead, and stall recovery keeps its position and waits out a pause
+
 ## [1.0.3] - 2026-12-16
 
 ### Added
