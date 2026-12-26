@@ -28,11 +28,14 @@ enum DolbyVision7PlaylistRewriter {
     /// - Parameter requiresInitSegment: the playlist is a video variant:
     ///   every media segment must follow an `EXT-X-MAP`. Any playlist that
     ///   uses `EXT-X-MAP` at all is held to that too.
+    /// - Parameter missingCodecs: `CODECS` for a variant that has none, as
+    ///   Plex writes them (seen on PMS 1.43.6), read from its init segment.
     static func rewrite(
         _ text: String,
         baseURL: URL,
         target: DolbyVisionConfiguration,
         requiresInitSegment: Bool = false,
+        missingCodecs: String? = nil,
         mapper: URLMapper
     ) throws -> String {
         var lines: [String] = []
@@ -43,7 +46,7 @@ enum DolbyVision7PlaylistRewriter {
         for rawLine in text.components(separatedBy: "\n") {
             let line = rawLine.trimmingCharacters(in: .whitespacesAndNewlines)
             if line.hasPrefix("#EXT-X-STREAM-INF") {
-                lines.append(try variantLine(line, target: target))
+                lines.append(try variantLine(line, target: target, missingCodecs: missingCodecs))
                 nextURIIsVariant = true
             } else if line.hasPrefix("#EXT-X-I-FRAME-STREAM-INF") {
                 continue
@@ -95,8 +98,16 @@ enum DolbyVision7PlaylistRewriter {
     /// entry kept in `CODECS` and the target's `dvh1.08` in
     /// `SUPPLEMENTAL-CODECS` (a `hev1`, non-HEVC or `dvh1.07` variant is
     /// left alone by `rewrittenStreamInfLine`).
-    private static func variantLine(_ line: String, target: DolbyVisionConfiguration) throws -> String {
-        let rewritten = DolbyVisionSignaling.rewrittenStreamInfLine(line, configuration: target)
+    private static func variantLine(
+        _ line: String,
+        target: DolbyVisionConfiguration,
+        missingCodecs: String?
+    ) throws -> String {
+        var source = HLSAttributeList(line: line)
+        if let missingCodecs, source?.value(of: "CODECS") == nil {
+            source?.setQuoted("CODECS", to: missingCodecs)
+        }
+        let rewritten = DolbyVisionSignaling.rewrittenStreamInfLine(source?.line ?? line, configuration: target)
         let attributes = HLSAttributeList(line: rewritten)
         let codecs = codecList(attributes?.quotedValue(of: "CODECS"))
         let supplemental = codecList(attributes?.quotedValue(of: "SUPPLEMENTAL-CODECS"))

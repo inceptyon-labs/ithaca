@@ -33,6 +33,12 @@ struct DolbyVision7InitRewriterTests {
         ))
     }
 
+    @Test func codecsListVideoAndAudio() throws {
+        #expect(try DolbyVision7InitRewriter.codecs(of: Data(initSegment())) == "hvc1.2.4.L153.90,ec-3")
+        let unknown = initSegment(extraTrak: videoTrak(trackID: 3, entry: "av01", children: []))
+        #expect(try DolbyVision7InitRewriter.codecs(of: Data(unknown)) == nil)
+    }
+
     @Test func configurationBoxMatchesTheDolbyLayout() {
         #expect(DolbyVisionSignaling.configurationBox(target) == expectedDvvC)
     }

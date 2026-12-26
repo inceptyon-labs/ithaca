@@ -236,6 +236,18 @@ struct DolbyVision7ProxyTests {
         #expect(upstream.byteLimits(ofPathSuffix: "00000.m4s").allSatisfy { $0 == DolbyVision7HLSProxy.maximumMediaSegmentBytes })
     }
 
+    /// PMS 1.43.6 writes the variant without `CODECS`.
+    @Test func missingCodecsComeFromTheInitSegment() async throws {
+        let upstream = ProxyFakeUpstream(masterPlaylist: ProxyFakeUpstream.masterPlaylist
+            .replacingOccurrences(of: #"CODECS="hvc1.2.4.L153.b0,ec-3","#, with: ""))
+        let proxy = try makeProxy(upstream: upstream)
+        let master = try await get(try await proxy.start())
+        defer { proxy.stop() }
+        let text = String(decoding: master.body, as: UTF8.self)
+        #expect(text.contains(#",CODECS="hvc1.2.4.L153.B0""#))
+        #expect(text.contains(#"SUPPLEMENTAL-CODECS="dvh1.08"#))
+    }
+
     @Test func refusesWrongTokenAndForeignOrigin() async throws {
         let proxy = try makeProxy(upstream: ProxyFakeUpstream(), rpusPerSample: 1)
         let masterURL = try await proxy.start()
@@ -753,7 +765,8 @@ private enum ProxyFMP4Fixture {
         let hdlr = fullBox("hdlr", payload: u32(0) + Array("vide".utf8) + [UInt8](repeating: 0, count: 13))
         // hvcC: byte 21 carries lengthSizeMinusOne = 3; no parameter-set arrays.
         var hvcC = [UInt8](repeating: 0, count: 23)
-        hvcC[0] = 1
+        // Main 10, Main tier, level 5.1.
+        hvcC.replaceSubrange(0..<13, with: [1, 0x02, 0x20, 0, 0, 0, 0xB0, 0, 0, 0, 0, 0, 153])
         hvcC[21] = 0x0F
         let hvc1 = box("hvc1", [UInt8](repeating: 0, count: 78) + box("hvcC", hvcC))
         let stsd = fullBox("stsd", payload: u32(1) + hvc1)

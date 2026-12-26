@@ -327,216 +327,32 @@ extension PlaybackCoordinator {
             )
 
             let sessionIdentifier = UUID().uuidString
-            var playbackURL: URL
-            var sanitizedURL: String
-            var playbackDecision: PlaybackDecision
-            let usesLocalDownload: Bool
-            var engineType = resolverDecision.engine
-            var resolverReason = resolverDecision.reason
-            var transcodeSessionID: String?
-            var spatialAudioStreamIDs: (audio: Int?, subtitle: Int?, convertsAudio: Bool, restoresDolbyAtmos: Bool)?
-            var remuxImageSubtitles: RemuxImageSubtitles?
-
+            var delivery: PlaybackDelivery
             if let localURL {
-                playbackURL = localURL
-                sanitizedURL = localURL.path
-                playbackDecision = .localDownload
-                usesLocalDownload = true
+                delivery = PlaybackDelivery(
+                    url: localURL,
+                    sanitizedURL: localURL.path,
+                    decision: .localDownload,
+                    engine: resolverDecision.engine,
+                    reason: resolverDecision.reason
+                )
             } else {
-                // The Plex Pass remote-streaming gate is resolved per candidate
-                // by `PlaybackSourceResolver` before we get here, so a
-                // restricted server is only reached when it is the last resort.
-                if wantsAirPlay, plexService.pool.connection(for: itemServerID) == nil {
-                    return .hardFailure("Connect to the matching Plex server to AirPlay this item.")
-                }
-
-                guard let directPlayURL = plexService.directPlayURL(for: part, serverID: itemServerID) else {
-                    playbackSessionLogger.error(
-                        "Playback attempt failed before engine selection for ratingKey \(ratingKey, privacy: .public): could not construct direct play URL for media \(media.id, privacy: .public), part \(part.id, privacy: .public)"
-                    )
-                    return .hardFailure("Could not construct playback URL.")
-                }
-                playbackURL = directPlayURL
-                sanitizedURL = plexService.sanitizedPlaybackURLString(for: directPlayURL)
-                playbackDecision = .directPlay
-                usesLocalDownload = false
-
-                if wantsAirPlay {
-                    let mediaIndex = details.media.firstIndex { $0.id == media.id } ?? 0
-                    let airPlaySessionID = UUID().uuidString
-                    let audioStreamID = PlayerViewModel.preferredAudioStreamID(
-                        inPart: part,
-                        preferredLanguage: preferences.defaultAudioLanguage
-                    )
-                    let subtitleStreamID = PlayerViewModel.preferredSubtitleStreamID(
-                        inPart: part,
-                        preferredLanguage: preferences.defaultSubtitleLanguage,
-                        forcedOnly: preferences.subtitleForcedOnly
-                    )
-                    let result = try await plexService.airPlayStreamURL(
+                let result = try await streamDelivery(
+                    for: PlaybackDeliveryRequest(
                         ratingKey: ratingKey,
-                        mediaIndex: mediaIndex,
-                        partIndex: partIndex,
-                        sessionIdentifier: sessionIdentifier,
-                        transcodeSessionID: airPlaySessionID,
-                        audioStreamID: audioStreamID,
-                        subtitleStreamID: subtitleStreamID,
-                        serverID: itemServerID
-                    )
-                    guard case .transcodeAvailable = result.outcome else {
-                        stopTranscodeSessionInBackground(airPlaySessionID, serverID: itemServerID)
-                        return .hardFailure(airPlayUnavailableMessage(for: result.outcome))
-                    }
-
-                    playbackURL = result.url
-                    sanitizedURL = plexService.sanitizedPlaybackURLString(for: result.url)
-                    playbackDecision = .airPlay
-                    transcodeSessionID = airPlaySessionID
-                    engineType = .avPlayer
-                    resolverReason = "AirPlay route selected; Plex receiver-compatible HLS"
-                    activeAudioStreamID = audioStreamID
-                    activeSubtitleStreamID = subtitleStreamID
-                } else if resolverDecision.requiresServerTranscode {
-                    // Delivery ladder: direct play cannot render this media
-                    // correctly (Dolby Vision profile 5). First try a
-                    // video-copy remux AVPlayer renders as Dolby Vision, then
-                    // the server-stream rung. On any failure or ambiguity fall
-                    // back to direct play so playback still starts.
-                    let mediaIndex = details.media.firstIndex { $0.id == media.id } ?? 0
-                    let audioStreamID = PlayerViewModel.preferredRemuxAudioStream(
-                        inPart: part,
-                        preferredLanguage: preferences.defaultAudioLanguage
-                    )?.id
-                    // A bitmap subtitle Ithaca cannot draw itself would force a
-                    // video re-encode; start without it rather than lose
-                    // Dolby Vision.
-                    let preferredSubtitleStream = PlayerViewModel.preferredSubtitleStreamID(
-                        inPart: part,
-                        preferredLanguage: preferences.defaultSubtitleLanguage,
-                        forcedOnly: preferences.subtitleForcedOnly
-                    ).flatMap { id in
-                        part.streams.first { $0.streamType == .subtitle && $0.id == id }
-                    }
-                    let drawsSubtitle = preferredSubtitleStream.map {
-                        StreamResolver.isOverlaySubtitle($0, in: media)
-                    } ?? false
-                    var subtitleStreamID = preferredSubtitleStream.flatMap {
-                        drawsSubtitle || StreamResolver.canRideRemux(subtitle: $0) ? $0.id : nil
-                    }
-                    func requestDolbyVisionRemux() async -> SpatialAudioRemux? {
-                        await requestSpatialAudioRemux(
-                            ratingKey: ratingKey,
-                            mediaIndex: mediaIndex,
-                            media: media,
-                            part: part,
-                            audioStreamID: audioStreamID,
-                            subtitleStreamID: subtitleStreamID,
-                            persistsAudioSelection: false,
-                            sessionIdentifier: sessionIdentifier,
-                            serverID: itemServerID
-                        )
-                    }
-                    var dolbyVisionRemux = await requestDolbyVisionRemux()
-                    if dolbyVisionRemux == nil, drawsSubtitle {
-                        // Most likely the file's index cannot serve the
-                        // subtitle: the remux without it still beats a
-                        // transcode.
-                        subtitleStreamID = nil
-                        dolbyVisionRemux = await requestDolbyVisionRemux()
-                    }
-                    if let dolbyVisionRemux {
-                        remuxImageSubtitles = dolbyVisionRemux.imageSubtitles
-                        playbackURL = dolbyVisionRemux.url
-                        sanitizedURL = plexService.sanitizedPlaybackURLString(for: dolbyVisionRemux.url)
-                        playbackDecision = .spatialAudio
-                        transcodeSessionID = dolbyVisionRemux.transcodeSessionID
-                        engineType = .avPlayer
-                        resolverReason = dolbyVisionRemux.reason
-                        spatialAudioStreamIDs = (
-                            audioStreamID, subtitleStreamID,
-                            dolbyVisionRemux.convertsAudio, dolbyVisionRemux.restoresDolbyAtmos
-                        )
-                    } else {
-                        let serverStreamSessionID = UUID().uuidString
-                        do {
-                            let result = try await requestServerStream(
-                                ratingKey: ratingKey,
-                                mediaIndex: mediaIndex,
-                                partIndex: partIndex,
-                                part: part,
-                                sessionIdentifier: sessionIdentifier,
-                                transcodeSessionID: serverStreamSessionID,
-                                audioStreamID: PlayerViewModel.preferredAudioStreamID(
-                                    inPart: part,
-                                    preferredLanguage: preferences.defaultAudioLanguage
-                                ),
-                                // Text rides as segments, a bitmap one is
-                                // burned, so any subtitle is fine here.
-                                subtitleStreamID: PlayerViewModel.preferredSubtitleStreamID(
-                                    inPart: part,
-                                    preferredLanguage: preferences.defaultSubtitleLanguage,
-                                    forcedOnly: preferences.subtitleForcedOnly
-                                ),
-                                serverID: itemServerID
-                            )
-                            if case .transcodeAvailable = result.outcome {
-                                playbackURL = result.url
-                                sanitizedURL = plexService.sanitizedPlaybackURLString(for: result.url)
-                                playbackDecision = .serverStream
-                                transcodeSessionID = result.sessionID
-                                engineType = preferences.forceVLCKit ? .vlcKit : .avPlayer
-                                resolverReason = "Server stream: \(resolverDecision.reason)"
-                            } else {
-                                playbackSessionLogger.notice(
-                                    "Server stream unavailable for ratingKey \(ratingKey, privacy: .public) (outcome \(String(describing: result.outcome), privacy: .public)); proceeding with direct play"
-                                )
-                            }
-                        } catch {
-                            playbackSessionLogger.error(
-                                "Server stream request failed for ratingKey \(ratingKey, privacy: .public): \(error.localizedDescription, privacy: .public); proceeding with direct play"
-                            )
-                        }
-                    }
-                } else {
-                    // Dolby Atmos / spatial audio and HDR video: a VLCKit-only
-                    // file whose audio is Dolby, or whose video is HDR (HDR10,
-                    // HDR10+, HLG, Dolby Vision 7/8), goes to AVPlayer through
-                    // a lossless Plex remux. Anything short of a confirmed
-                    // copy-remux keeps plain direct play.
-                    let remuxAudioStream = PlayerViewModel.preferredRemuxAudioStream(
-                        inPart: part,
-                        preferredLanguage: preferences.defaultAudioLanguage
-                    )
-                    let audioStreamID = remuxAudioStream?.id
-                    let subtitleStreamID = PlayerViewModel.preferredSubtitleStreamID(
-                        inPart: part,
-                        preferredLanguage: preferences.defaultSubtitleLanguage,
-                        forcedOnly: preferences.subtitleForcedOnly
-                    )
-                    let mediaIndex = details.media.firstIndex { $0.id == media.id } ?? 0
-                    // The request decides conversion before contacting Plex:
-                    // DV7 + TrueHD starts on AVPlayer with E-AC-3 audio.
-                    let remux = await requestSpatialAudioRemux(
-                        ratingKey: ratingKey,
-                        mediaIndex: mediaIndex,
+                        details: details,
                         media: media,
                         part: part,
-                        audioStreamID: audioStreamID,
-                        subtitleStreamID: subtitleStreamID,
-                        persistsAudioSelection: false,
+                        partIndex: partIndex,
+                        resolverDecision: resolverDecision,
                         sessionIdentifier: sessionIdentifier,
                         serverID: itemServerID
-                    )
-                    if let remux {
-                        remuxImageSubtitles = remux.imageSubtitles
-                        playbackURL = remux.url
-                        sanitizedURL = plexService.sanitizedPlaybackURLString(for: remux.url)
-                        playbackDecision = .spatialAudio
-                        transcodeSessionID = remux.transcodeSessionID
-                        engineType = .avPlayer
-                        resolverReason = remux.reason
-                        spatialAudioStreamIDs = (audioStreamID, subtitleStreamID, remux.convertsAudio, remux.restoresDolbyAtmos)
-                    }
+                    ),
+                    wantsAirPlay: wantsAirPlay
+                )
+                switch result {
+                case let .ready(chosen): delivery = chosen
+                case let .failed(message): return .hardFailure(message)
                 }
             }
 
@@ -544,37 +360,39 @@ extension PlaybackCoordinator {
             // (metadata fetch or server-stream decision). Abort and release any
             // transcode session we started so it doesn't linger on the server.
             guard !Task.isCancelled, currentPlaybackAttemptID == attemptID else {
-                if let transcodeSessionID {
+                if let transcodeSessionID = delivery.transcodeSessionID {
                     stopTranscodeSessionInBackground(transcodeSessionID, serverID: itemServerID)
                 }
                 return .superseded
             }
 
-            switch playbackDecision {
+            switch delivery.decision {
             case .directPlay, .localDownload:
                 let directDecision = StreamResolver.evaluate(
                     media: media,
                     forceAVPlayer: preferences.forceAVPlayer,
                     forceVLCKit: preferences.forceVLCKit
                 )
-                engineType = directDecision.engine
-                resolverReason = directDecision.reason
+                delivery.engine = directDecision.engine
+                delivery.reason = directDecision.reason
             default:
                 break
             }
+            let playbackDecision = delivery.decision
+            let engineType = delivery.engine
             let attemptContext = PlaybackAttemptContext(
                 attemptID: attemptID,
                 title: details.title,
                 ratingKey: ratingKey,
                 engine: engineType,
-                resolverReason: resolverReason,
+                resolverReason: delivery.reason,
                 mediaID: media.id,
                 partID: part.id,
-                sanitizedPlaybackURL: sanitizedURL
+                sanitizedPlaybackURL: delivery.sanitizedURL
             )
 
             playbackSessionLogger.notice(
-                "Playback attempt \(attemptContext.attemptLabel, privacy: .public) prepared for ratingKey \(ratingKey, privacy: .public), title \(details.title, privacy: .public), engine \(String(describing: engineType), privacy: .public), media \(media.id, privacy: .public), part \(part.id, privacy: .public), startPosition=\(String(describing: startPosition), privacy: .public), reason \(resolverReason, privacy: .public), URL \(sanitizedURL, privacy: .public)"
+                "Playback attempt \(attemptContext.attemptLabel, privacy: .public) prepared for ratingKey \(ratingKey, privacy: .public), title \(details.title, privacy: .public), engine \(String(describing: engineType), privacy: .public), media \(media.id, privacy: .public), part \(part.id, privacy: .public), startPosition=\(String(describing: startPosition), privacy: .public), reason \(delivery.reason, privacy: .public), URL \(delivery.sanitizedURL, privacy: .public)"
             )
 
             let newEngine = PlaybackEngineFactory.makeEngine(
@@ -604,7 +422,7 @@ extension PlaybackCoordinator {
             )
             await DisplayModeMatcher.waitForModeSwitch()
             guard !Task.isCancelled, currentPlaybackAttemptID == attemptID else {
-                if let transcodeSessionID {
+                if let transcodeSessionID = delivery.transcodeSessionID {
                     stopTranscodeSessionInBackground(transcodeSessionID, serverID: itemServerID)
                 }
                 return .superseded
@@ -632,19 +450,22 @@ extension PlaybackCoordinator {
             self.ratingKey = ratingKey
             activePartTimeline = partTimeline
             activePartIndex = partTimeline == nil ? 0 : partIndex
-            if let spatialAudioStreamIDs {
+            if let remux = delivery.remux {
                 // The remux is built around exactly these streams; the player
                 // lists and changes them through Plex (server track selection).
-                activeAudioStreamID = spatialAudioStreamIDs.audio
-                activeSubtitleStreamID = spatialAudioStreamIDs.subtitle
-                activeImageSubtitles = remuxImageSubtitles
-                remuxAudioConversion = spatialAudioStreamIDs.convertsAudio
+                activeAudioStreamID = delivery.audioStreamID
+                activeSubtitleStreamID = delivery.subtitleStreamID
+                activeImageSubtitles = remux.imageSubtitles
+                remuxAudioConversion = remux.convertsAudio
                     ? RemuxAudioConversion(
-                        audioStreamID: spatialAudioStreamIDs.audio,
-                        restoresDolbyAtmos: spatialAudioStreamIDs.restoresDolbyAtmos
+                        audioStreamID: delivery.audioStreamID,
+                        restoresDolbyAtmos: remux.restoresDolbyAtmos
                     )
                     : nil
-            } else if !wantsAirPlay {
+            } else if wantsAirPlay {
+                activeAudioStreamID = delivery.audioStreamID
+                activeSubtitleStreamID = delivery.subtitleStreamID
+            } else {
                 remuxAudioConversion = nil
                 activeImageSubtitles = nil
                 activeAudioStreamID = PlayerViewModel.preferredAudioStreamID(
@@ -658,9 +479,9 @@ extension PlaybackCoordinator {
                 )
             }
             activePlaybackServerID = serverID
-            activePlaybackUsesLocalDownload = usesLocalDownload
+            activePlaybackUsesLocalDownload = localURL != nil
             activePlaybackSessionIdentifier = sessionIdentifier
-            activeTranscodeSessionID = transcodeSessionID
+            activeTranscodeSessionID = delivery.transcodeSessionID
             activeItemDetails = details
             refreshAdjacentEpisodesIfNeeded()
             engine = newEngine
@@ -688,7 +509,7 @@ extension PlaybackCoordinator {
                 "Audio preselect position=\(preferredAudioTrackPosition.map(String.init) ?? "none", privacy: .public) preferredLanguage=\(preferredLanguageLabel, privacy: .public) streams=\(audioStreamSummary, privacy: .public)"
             )
             playbackSource = PlaybackSource(
-                url: playbackURL,
+                url: delivery.url,
                 startPosition: startPosition,
                 context: attemptContext,
                 preferredAudioTrackPosition: preferredAudioTrackPosition,
@@ -696,7 +517,7 @@ extension PlaybackCoordinator {
                     inPart: part,
                     preferredLanguage: preferences.defaultAudioLanguage
                 ),
-                locality: sourceLocality(for: playbackURL, serverID: serverID),
+                locality: sourceLocality(for: delivery.url, serverID: serverID),
                 restoresDolbyAtmos: playbackDecision.isSpatialAudio && activeAudioStreamIsDolbyAtmos(in: part),
                 dolbyVisionRemux: dolbyVisionRemux,
                 dolbyVision7Conversion: dolbyVision7Conversion,
@@ -710,8 +531,8 @@ extension PlaybackCoordinator {
                 media: media,
                 part: part,
                 attemptID: attemptID,
-                resolverReason: resolverReason,
-                sanitizedPlaybackURL: sanitizedURL
+                resolverReason: delivery.reason,
+                sanitizedPlaybackURL: delivery.sanitizedURL
             )
             playerPresentationID = UUID()
             nowPlayingController.beginSession(
@@ -1394,7 +1215,8 @@ extension PlaybackCoordinator {
             wroteSelection = true
         } catch {}
         let stream = part.streams.first { $0.streamType == .subtitle && $0.id == subtitleStreamID }
-        let asSegments = wroteSelection && stream.map(StreamResolver.canRideRemux(subtitle:)) == true
+        let asSegments = wroteSelection
+            && stream.map { StreamResolver.canRideRemux(subtitle: $0, with: part.streams) } == true
 
         // A throw stops whatever session this helper started, so callers
         // need not (and must not) stop it again.

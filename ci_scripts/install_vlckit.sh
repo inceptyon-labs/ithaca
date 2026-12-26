@@ -14,9 +14,12 @@ EXTRACT_DIR="${BUILD_DIR}/vlckit-prebuilt"
 # once locally after cloning. It is idempotent: a no-op when the expected build
 # is already in place.
 #
-# Default: VideoLAN's stock prebuilt 3.7.3 (public CocoaPods archives, thinned to
-# arm64), checksum-verified. The app works with it; it reads the build stamp at
-# runtime and sends TrueHD through Plex.
+# Default: VideoLAN's stock prebuilt archives (public CocoaPods archives, thinned
+# to arm64), checksum-verified: 3.7.5 on iOS, 3.7.3 on tvOS. The app works with
+# them; it reads the build stamp at runtime and sends TrueHD through Plex.
+# VideoLAN has published no tvOS archive after 3.7.3, whose libvlc 3.0.23 lacks
+# the fixes in VideoLAN-SB-VLC-3024 (libvlc 3.0.24, in iOS 3.7.5 and in the
+# local build below).
 #
 # Optional: archives built locally by ci_scripts/build_vlckit.sh (VLCKit 3.7.4
 # plus the patches in ci_scripts/vlc-patches/, with ffmpeg's TrueHD/MLP decoders
@@ -28,10 +31,11 @@ VLCKIT_VERSION="3.7.4-ithaca2"
 IOS_ARCHIVE="MobileVLCKit-${VLCKIT_VERSION}.tar.xz"
 TVOS_ARCHIVE="TVVLCKit-${VLCKIT_VERSION}.tar.xz"
 
-STOCK_VERSION="3.7.3-stock"
+STOCK_IOS_VERSION="3.7.5-stock"
+STOCK_TVOS_VERSION="3.7.3-stock"
 STOCK_DOWNLOAD_BASE_URL="https://download.videolan.org/pub/cocoapods/prod"
-STOCK_IOS_ARCHIVE="MobileVLCKit-3.7.3-319ed2c0-79128878.tar.xz"
-STOCK_IOS_ARCHIVE_SHA256="0d04059906962ddc9a7bd1ebaa12e1f9ae85eb2466116a97a2f46886dd27a0a9"
+STOCK_IOS_ARCHIVE="MobileVLCKit-3.7.5-a213fd11-6de05adc.tar.xz"
+STOCK_IOS_ARCHIVE_SHA256="a76f7a6cfcde4209b56f943e6e18400659d8a7a93ff482f8b1d059468d11e6be"
 STOCK_TVOS_ARCHIVE="TVVLCKit-3.7.3-319ed2c0-79128878.tar.xz"
 STOCK_TVOS_ARCHIVE_SHA256="b5f90c226ed54d9dc1c03901c60dc7749b74a53caace2c3047e4c0b7a063e46c"
 
@@ -70,8 +74,8 @@ has_stock_vlckit() {
     [ -d "${IOS_FRAMEWORK_DIR}/ios-arm64-simulator" ] &&
     [ -d "${TVOS_FRAMEWORK_DIR}/tvos-arm64" ] &&
     [ -d "${TVOS_FRAMEWORK_DIR}/tvos-arm64-simulator" ] &&
-    [ "$(cat "${IOS_FRAMEWORK_DIR}/${INSTALLED_MARKER}" 2>/dev/null)" = "${STOCK_VERSION}" ] &&
-    [ "$(cat "${TVOS_FRAMEWORK_DIR}/${INSTALLED_MARKER}" 2>/dev/null)" = "${STOCK_VERSION}" ]
+    [ "$(cat "${IOS_FRAMEWORK_DIR}/${INSTALLED_MARKER}" 2>/dev/null)" = "${STOCK_IOS_VERSION}" ] &&
+    [ "$(cat "${TVOS_FRAMEWORK_DIR}/${INSTALLED_MARKER}" 2>/dev/null)" = "${STOCK_TVOS_VERSION}" ]
 }
 
 verify_sha256() {
@@ -230,7 +234,7 @@ install_ithaca_vlckit() {
 
 # VideoLAN's stock build.
 install_stock_vlckit() {
-    echo "Installing VideoLAN's stock MobileVLCKit/TVVLCKit 3.7.3..."
+    echo "Installing VideoLAN's stock MobileVLCKit ${STOCK_IOS_VERSION%-stock} and TVVLCKit ${STOCK_TVOS_VERSION%-stock}..."
     fetch_stock_archive "${STOCK_IOS_ARCHIVE}" "${STOCK_IOS_ARCHIVE_SHA256}"
     fetch_stock_archive "${STOCK_TVOS_ARCHIVE}" "${STOCK_TVOS_ARCHIVE_SHA256}"
 
@@ -239,15 +243,15 @@ install_stock_vlckit() {
 
     install_framework "${EXTRACT_DIR}/MobileVLCKit-binary/MobileVLCKit.xcframework" "${IOS_FRAMEWORK_DIR}"
     thin_slice "${IOS_FRAMEWORK_DIR}" "MobileVLCKit" "ios-arm64_armv7_armv7s" "ios-arm64"
-    thin_slice "${IOS_FRAMEWORK_DIR}" "MobileVLCKit" "ios-arm64_i386_x86_64-simulator" "ios-arm64-simulator"
+    thin_slice "${IOS_FRAMEWORK_DIR}" "MobileVLCKit" "ios-arm64_x86_64-simulator" "ios-arm64-simulator"
 
     install_framework "${EXTRACT_DIR}/TVVLCKit-binary/TVVLCKit.xcframework" "${TVOS_FRAMEWORK_DIR}"
     thin_slice "${TVOS_FRAMEWORK_DIR}" "TVVLCKit" "tvos-arm64_x86_64-simulator" "tvos-arm64-simulator"
 
-    printf '%s\n' "${STOCK_VERSION}" > "${IOS_FRAMEWORK_DIR}/${INSTALLED_MARKER}"
-    printf '%s\n' "${STOCK_VERSION}" > "${TVOS_FRAMEWORK_DIR}/${INSTALLED_MARKER}"
+    printf '%s\n' "${STOCK_IOS_VERSION}" > "${IOS_FRAMEWORK_DIR}/${INSTALLED_MARKER}"
+    printf '%s\n' "${STOCK_TVOS_VERSION}" > "${TVOS_FRAMEWORK_DIR}/${INSTALLED_MARKER}"
     cp "${EXTRACT_DIR}/MobileVLCKit-binary/COPYING.txt" "${LICENSE_PATH}"
-    printf '%s\n' "${STOCK_VERSION}" > "${VERSION_PATH}"
+    printf 'iOS %s, tvOS %s\n' "${STOCK_IOS_VERSION}" "${STOCK_TVOS_VERSION}" > "${VERSION_PATH}"
 
     echo "Stock MobileVLCKit installed at ${IOS_FRAMEWORK_DIR}."
     echo "Stock TVVLCKit installed at ${TVOS_FRAMEWORK_DIR}."

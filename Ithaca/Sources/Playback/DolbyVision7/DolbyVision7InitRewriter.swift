@@ -69,6 +69,58 @@ enum DolbyVision7InitRewriter {
         }
     }
 
+    /// The HLS `CODECS` value for an init segment (`hvc1.2.4.L153.B0,ec-3`),
+    /// for a server whose variant omits it. nil when a track's codec is not
+    /// one a Plex remux carries.
+    static func codecs(of data: Data) throws -> String? {
+        try data.withUnsafeBytes { bytes in
+            let topLevel = try FMP4Box.boxes(in: bytes, range: 0..<bytes.count, failure: fail)
+            guard let moov = topLevel.first(where: { $0.type == "moov" }) else { throw fail("no moov box") }
+            var codecs: [String] = []
+            for trak in try children(of: moov, in: bytes) where trak.type == "trak" {
+                var box = trak
+                for type in ["mdia", "minf", "stbl", "stsd"] {
+                    guard let child = try children(of: box, in: bytes).first(where: { $0.type == type }) else {
+                        throw fail("trak without \(type)")
+                    }
+                    box = child
+                }
+                guard let entry = try children(of: box, in: bytes, padding: 8).first else { throw fail("empty stsd") }
+                switch entry.type {
+                case "hvc1": codecs.append(try hevcCodec(of: entry, in: bytes))
+                case "ec-3", "ac-3", "fLaC": codecs.append(entry.type)
+                case "mp4a": codecs.append("mp4a.40.2")
+                default: return nil
+                }
+            }
+            return codecs.joined(separator: ",")
+        }
+    }
+
+    /// ISO/IEC 14496-15 Annex E: profile, compatibility flags in reverse bit
+    /// order, tier and level, then the constraint bytes without trailing zeros.
+    private static func hevcCodec(of entry: FMP4Box, in bytes: UnsafeRawBufferPointer) throws -> String {
+        let entryChildren = try children(of: entry, in: bytes, padding: visualSampleEntryFieldsLength)
+        guard let hvcC = entryChildren.first(where: { $0.type == "hvcC" }) else { throw fail("\(entry.type) without hvcC") }
+        var cursor = FMP4Cursor(bytes, payloadOf: hvcC, failure: fail)
+        try cursor.skip(1)    // configurationVersion
+        let profile = try cursor.read(UInt8.self)
+        var compatibility = try cursor.read(UInt32.self)
+        var constraints = try (0..<6).map { _ in try cursor.read(UInt8.self) }
+        let level = try cursor.read(UInt8.self)
+
+        var reversed: UInt32 = 0
+        for _ in 0..<32 {
+            reversed = reversed << 1 | compatibility & 1
+            compatibility >>= 1
+        }
+        while constraints.last == 0 { constraints.removeLast() }
+        let space = ["", "A", "B", "C"][Int(profile >> 6)]
+        let tier = profile & 0x20 == 0 ? "L" : "H"
+        return (["hvc1", "\(space)\(profile & 0x1F)", String(reversed, radix: 16, uppercase: true), "\(tier)\(level)"]
+            + constraints.map { String($0, radix: 16, uppercase: true) }).joined(separator: ".")
+    }
+
     private static func fail(_ reason: String) -> DolbyVision7ConversionError {
         .unsupportedInitSegment(reason)
     }

@@ -52,10 +52,6 @@ final class IOSVLCKitRenderingHost: NSObject, VLCKitRenderingHost, @unchecked Se
 
     func invalidatePlaybackState() {}
 
-    // iOS rebuilds a stale video output through the engine's resume refresh
-    // (`refreshVideoOutputAfterResume`); the forced relayout is tvOS-only.
-    func relayoutVideoOutput() {}
-
     func setVideoFillEnabled(_ enabled: Bool) {
         MainActor.assumeIsolated {
             aspectFillEnabled = enabled

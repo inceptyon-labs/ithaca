@@ -311,33 +311,23 @@ struct HomeRecommendationEngine {
         let librarySeed = libraries.map(\.id).joined(separator: ",")
 
         for library in libraries {
-            let matchedLibraryGenre = matchingLibraryGenre(
-                for: genre,
-                availableGenres: availableGenresByLibrary[library.id] ?? [.all]
-            )
-
+            let availableGenres = availableGenresByLibrary[library.id] ?? [.all]
             let libraryItems: [PlexItem]
 
-            if let matchedLibraryGenre, let genreValue = matchedLibraryGenre.value {
-                let serverFilteredItems = (try? await loadServerFilteredCandidates(
+            // The local scan asks the server about every title, so it only
+            // runs for a library without a genre list. A list that lacks this
+            // genre means the library has no match, and a short answer from
+            // the server's own filter is already all of them.
+            if let genreValue = matchingLibraryGenre(for: genre, availableGenres: availableGenres)?.value {
+                libraryItems = (try? await loadServerFilteredCandidates(
                     in: library,
                     genreValue: genreValue,
                     usedTitles: seen,
                     itemsPerShelf: max(itemsPerShelf * 2, 12),
                     libraryType: libraryType
                 )) ?? []
-
-                if serverFilteredItems.count >= min(2, itemsPerShelf) {
-                    libraryItems = serverFilteredItems
-                } else {
-                    libraryItems = (try? await loadLocallyFilteredCandidates(
-                        in: library,
-                        genre: genre,
-                        usedTitles: seen,
-                        itemsPerShelf: max(itemsPerShelf * 2, 12),
-                        libraryType: libraryType
-                    )) ?? []
-                }
+            } else if availableGenres.contains(where: { $0.value != nil }) {
+                continue
             } else {
                 libraryItems = (try? await loadLocallyFilteredCandidates(
                     in: library,
@@ -414,9 +404,8 @@ struct HomeRecommendationEngine {
                 pool.append(item)
             }
 
-            if pool.count >= desiredPoolSize || items.count < pageSize {
-                break
-            }
+            // A short page doesn't end it: the last one can come up first.
+            if pool.count >= desiredPoolSize { break }
         }
 
         return pool
@@ -473,9 +462,8 @@ struct HomeRecommendationEngine {
                 pool.append(item)
             }
 
-            if pool.count >= desiredPoolSize || items.count < pageSize {
-                break
-            }
+            // As above, a short page doesn't end it.
+            if pool.count >= desiredPoolSize { break }
         }
 
         return pool

@@ -99,8 +99,13 @@ Prefer existing files and same-type extension patterns for small additions. Add 
 - `ci_scripts/ci_post_clone.sh` (Xcode Cloud) calls `ci_scripts/install_vlckit.sh`
   to fetch both framework archives before any target builds. Run the installer
   once locally after cloning.
-- The default install is VideoLAN's stock 3.7.3 (public CocoaPods archives,
-  thinned to arm64, checksum-pinned). The app builds and runs with it; Playback
+- The default install is VideoLAN's stock 3.7.5 on iOS and 3.7.3 on tvOS (public
+  CocoaPods archives, thinned to arm64, checksum-pinned). VideoLAN has published no
+  tvOS archive after 3.7.3, and its libvlc 3.0.23 lacks the security fixes in
+  [VideoLAN-SB-VLC-3024](https://www.videolan.org/security/sb-vlc3024.html). On tvOS
+  only the local build below has them (libvlc 3.0.24, like stock iOS 3.7.5). Move the
+  tvOS pin when a newer archive appears.
+  The app builds and runs with the stock archives; Playback
   Info's "VLCKit Build" row says "Stock VLCKit 3.x" and TrueHD goes through
   Plex. Network, TLS, and CDN transfer failures are retried, with partial
   downloads resumed; do not weaken the checksum.
@@ -179,7 +184,8 @@ Prefer existing files and same-type extension patterns for small additions. Add 
 
 ## Verification Commands
 
-After code changes, run compile-only verification. Do not run tests or launch the app/simulator unless asked.
+After code changes, compile the platform you touched. When logic changed, also
+run the tests (below). Do not launch the app for anything else unless asked.
 
 ```bash
 xcodebuild -project Ithaca.xcodeproj -scheme Ithaca -configuration Debug -destination 'generic/platform=iOS Simulator' ARCHS=arm64 ONLY_ACTIVE_ARCH=YES build
@@ -195,6 +201,18 @@ xcodebuild -project Ithaca.xcodeproj -scheme Ithaca-tvOS -configuration Debug -d
 
 The arm64 override is also required for the vendored tvOS
 `TVVLCKit.xcframework`; its slices are likewise thinned to arm64 only.
+
+Tests need a simulator, because the app hosts them. Use any existing one that no
+other session is using. `-only-testing:IthacaTests/<SuiteStruct>` runs one suite
+while you work; run the whole target before finishing:
+
+```bash
+xcodebuild -project Ithaca.xcodeproj -scheme Ithaca -configuration Debug -destination 'platform=iOS Simulator,name=iPhone 17' ARCHS=arm64 ONLY_ACTIVE_ARCH=YES test
+```
+
+For tvOS, `-scheme Ithaca-tvOS` and
+`-destination 'platform=tvOS Simulator,name=Apple TV 4K (3rd generation)'`. Tests
+that need Plex answers use `IthacaTests/PlexServerStub.swift`, never a real server.
 
 For docs-only changes, a build is normally unnecessary. Verify the file and `git status --short`.
 
@@ -213,10 +231,11 @@ For docs-only changes, a build is normally unnecessary. Verify the file and `git
   record `com.inceptyon.ithaca` must exist in App Store Connect (platforms iOS and tvOS).
   `claude` on PATH is optional; it only polishes the notes.
 - Preflight refuses to archive when: the git tree is dirty; `.asc.local` or its key is
-  missing; the app record doesn't exist; or the VLCKit in `Frameworks/` is not Ithaca's
-  TrueHD build. Releases ship that build (`docs/playback.md` → "Dolby TrueHD decoding"):
+  missing; the app record doesn't exist; `install_ithaca_dovi.sh` can't bring IthacaDovi up
+  to date with its source (it rebuilds a stale one); or the VLCKit in `Frameworks/` is not
+  Ithaca's TrueHD build. Releases ship that build (`docs/playback.md` → "Dolby TrueHD decoding"):
   each framework's `vlckit-installed.txt` must name `VLCKIT_VERSION` from `install_vlckit.sh`
-  (`3.7.4-ithaca2`), and each device binary's Mach-O UUID must differ from the stock
+  (`3.7.4-ithaca2`), so must the `IthacaVLCKitBuild` stamp inside each device framework, and each device binary's Mach-O UUID must differ from the stock
   archive's (downloaded once, SHA-256 verified, UUIDs cached in `.build/release/`). Fix with
   `rm -rf Frameworks/MobileVLCKit.xcframework Frameworks/TVVLCKit.xcframework && ITHACA_VLCKIT_CACHE_DIR=.build/vlckit/out ci_scripts/install_vlckit.sh && git checkout Frameworks/VLCKit-VERSION.txt`.
 - A menu picks the bump: build number only (the default, and what runs without a terminal or

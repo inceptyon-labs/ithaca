@@ -25,6 +25,17 @@ struct HDRVideoRemuxRoutingTests {
         #expect(blocker(for: media, subtitleID: 3)?.contains("subtitle") == true)
     }
 
+    @Test("HDR and Dolby Vision win over ASS styling; SDR video keeps it")
+    func assSubtitleRidesOnlyWithHDRVideo() throws {
+        for video in [#""colorTrc": "smpte2084""#, dolbyVision(profile: 8, compat: 1, trc: nil), dolbyVision(profile: 5, compat: 0, trc: nil)] {
+            let streams = try makeMedia(video: video, subtitleCodec: "ass").parts[0].streams
+            #expect(StreamResolver.canRideRemux(subtitle: streams[2], with: streams))
+        }
+        #expect(blocker(for: try makeMedia(video: #""colorTrc": "smpte2084""#, subtitleCodec: "ass"), subtitleID: 3) == nil)
+        let sdr = try makeMedia(video: #""colorTrc": "bt709""#, subtitleCodec: "ass").parts[0].streams
+        #expect(!StreamResolver.canRideRemux(subtitle: sdr[2], with: sdr))
+    }
+
     @Test func tenBitSDRIsNotHDR() throws {
         let media = try makeMedia(video: #""colorTrc": "bt709", "bitDepth": 10"#)
         #expect(blocker(for: media) == "video is not HDR")

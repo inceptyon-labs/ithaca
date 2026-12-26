@@ -63,6 +63,11 @@ DESIGN.md
 # App Store Connect API key flags (scripts/deploy.sh, scripts/asc.mjs)
 .asc.local
 
+# Secrets
+.env
+.env.*
+!.env.example
+
 # Added by repo-ready
 # Agent instructions stay local to each checkout; contributors start at CONTRIBUTING.md
 AGENTS.md

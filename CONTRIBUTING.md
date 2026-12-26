@@ -25,6 +25,8 @@ xcodebuild -project Ithaca.xcodeproj -scheme Ithaca-tvOS -configuration Debug \
   -destination 'generic/platform=tvOS Simulator' ARCHS=arm64 ONLY_ACTIVE_ARCH=YES build
 ```
 
+If you changed logic, run the tests too, with `test` in place of `build` and a simulator you have as the destination (for example `'platform=iOS Simulator,name=iPhone 17'`).
+
 Run `xcodegen generate` whenever you add, remove or rename a file under `Ithaca/Sources`.
 
 ## How the code is written

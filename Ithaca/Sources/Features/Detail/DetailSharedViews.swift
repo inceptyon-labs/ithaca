@@ -137,6 +137,7 @@ struct DetailHeroShowTitleLink: View {
                     let art = image
                         .resizable()
                         .scaledToFit()
+                        .accessibilityLabel(title)
                     if sizeClass == .regular {
                         // iPad: fill the column width so it matches the Play button.
                         art.frame(width: detailHeroRegularPrimaryWidth, alignment: contentAlignment)
@@ -456,6 +457,7 @@ struct DetailHeroSection<Supertitle: View, Subtitle: View, Actions: View>: View 
                         .padding(24)
                         .drawingGroup()
                         .padding(-24)
+                        .accessibilityLabel(title)
                     if let width {
                         art.frame(width: width, alignment: alignment)
                     } else {

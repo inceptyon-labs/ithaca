@@ -423,7 +423,7 @@ extension PlaybackCoordinator {
             guard let stream = part.streams.first(where: { $0.streamType == .subtitle && $0.id == id }) else {
                 return nil
             }
-            return StreamResolver.canRideRemux(subtitle: stream)
+            return StreamResolver.canRideRemux(subtitle: stream, with: part.streams)
                 || StreamResolver.isOverlaySubtitle(stream, in: media) ? id : nil
         }
         let playbackSessionID = activePlaybackSessionIdentifier ?? UUID().uuidString

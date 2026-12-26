@@ -184,8 +184,8 @@ final class PlexService {
     static let authenticationPropagationRetryWindow: TimeInterval = 20
     static let authenticationPropagationRetryAttempts = 20
 
-    init() {
-        let config = URLSessionConfiguration.default
+    /// `sessionConfiguration` lets tests answer server requests themselves.
+    init(sessionConfiguration config: URLSessionConfiguration = .default) {
         // API requests always reload; without a cache their JSON no longer
         // takes space in the image disk cache.
         config.urlCache = nil
@@ -209,6 +209,7 @@ final class PlexService {
         self.artworkSession = URLSession(configuration: artworkConfig)
 
         let failFastConfig = URLSessionConfiguration.default
+        failFastConfig.protocolClasses = config.protocolClasses
         failFastConfig.urlCache = nil
         failFastConfig.waitsForConnectivity = false
         failFastConfig.timeoutIntervalForRequest = 15

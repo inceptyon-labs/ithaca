@@ -267,6 +267,10 @@ in Ithaca. Read this with `docs/codebase-map.md`, `STYLE.md`, and `docs/data-and
   `TasteRecommender` first, then genre shelves from `HomeRecommendationEngine`
   without the titles the taste shelves already show
   (`HomePersonalizedShelf.combining`).
+- Genre shelves use the server's genre filter. Checking titles one by one
+  (`loadLocallyFilteredCandidates`, a metadata request per title) is only for a
+  library without a genre list, or whose list couldn't be read; the library pages
+  do the same.
 - Taste shelves (`Shared/TasteRecommendations.swift`) need Seerr, which supplies
   TMDB's recommendations; without it Home has only genre shelves.
   - Seeds are the profile's own Plex ratings (Loved It, Liked It, Not for Me;

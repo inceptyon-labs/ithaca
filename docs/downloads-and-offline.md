@@ -354,7 +354,9 @@ hint, pending sync banner, transfer-rate and ETA display, and the
 queue-sheet-only idle timer hold while active downloads exist. Queue rows
 dismiss the sheet before appending the media destination to the Downloads tab
 navigation path, so detail screens are shown in the full tab stack rather than
-inside the sheet.
+inside the sheet. Its body runs again on every progress event, so
+`downloadedShows` keeps decoded show metadata in memory
+(`downloadedShowDetails`) instead of reading the files each time.
 `MainTabView` shows the Downloads tab only when visible and records exist.
 `SettingsIOSView` owns quality, Wi-Fi Only, concurrency, storage reserve, Smart
 Downloads and its Keep Ready count, usage, manual sync, and delete-all. `MediaDetailDestinationView` passes managers into

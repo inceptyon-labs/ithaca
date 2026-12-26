@@ -144,9 +144,11 @@ protocol VLCKitRenderingHost: AnyObject, Sendable {
     )
     func invalidatePlaybackState()
     func setVideoFillEnabled(_ enabled: Bool)
+    #if os(tvOS)
     /// Lays the VLC video view inside the drawable out again, which makes
     /// libvlc rebuild its render buffers (see the tvOS host).
     func relayoutVideoOutput()
+    #endif
 }
 
 @MainActor
@@ -2281,8 +2283,9 @@ final class VLCKitEngine: NSObject, PlaybackEngine {
     /// the decoder keeps posting; the relayout observers cover the first case.
     ///
     /// Acts after 5 s of advancing playback with the count flat, at most
-    /// twice per load and at least 5 s apart: first a relayout of the video
-    /// view, then, if the picture is still frozen, the stall recovery reopen.
+    /// twice per load and at least 5 s apart. tvOS first lays the video view
+    /// out again and, if the picture is still frozen, does the stall recovery
+    /// reopen; iOS has no such relayout and reopens right away.
     private func watchPictureFreeze(previousDisplayed: Int, decodedVideo: Int, now: Date) {
         let displayed = frameDrops.displayed
         if displayed - previousDisplayed >= 5 {
@@ -2308,15 +2311,21 @@ final class VLCKitEngine: NSObject, PlaybackEngine {
 
         pictureFreezeRecoveries += 1
         frameDrops.flatSince = nil
+        #if os(tvOS)
         let relayouts = pictureFreezeRecoveries == 1
+        #else
+        let relayouts = false
+        #endif
         vlcKitEngineLogger.error(
             "Playback attempt \(self.currentAttemptContext?.attemptLabel ?? "unknown", privacy: .public) VLC picture frozen at \(self.currentTime, format: .fixed(precision: 1), privacy: .public)s: displayed pictures stuck at \(displayed, privacy: .public) for \(flatPlayback, format: .fixed(precision: 1), privacy: .public)s of playback (decoded video \(decodedVideo, privacy: .public), late \(self.frameDrops.late, privacy: .public)); recovery \(self.pictureFreezeRecoveries, privacy: .public)/2: \(relayouts ? "relayout of the video view" : "reopening the media", privacy: .public)"
         )
+        #if os(tvOS)
         if relayouts {
             renderingHost.relayoutVideoOutput()
-        } else {
-            recoverFromStall()
+            return
         }
+        #endif
+        recoverFromStall()
     }
 
     private func watchTrueHDDecoding(at time: TimeInterval) {

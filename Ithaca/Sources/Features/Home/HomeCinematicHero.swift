@@ -679,6 +679,7 @@ struct HomeCinematicHero: View {
                 .scaledToFit()
                 .shadow(color: .black.opacity(0.24), radius: 10, y: 4)
                 .frame(width: width, height: height, alignment: heroContentBlockAlignment)
+                .accessibilityLabel(viewModel.displayTitle(for: item))
         } else if failedHeroTitleImageKeys.contains(item.id.storageKey) {
             heroTitleFallback(for: item)
         } else {

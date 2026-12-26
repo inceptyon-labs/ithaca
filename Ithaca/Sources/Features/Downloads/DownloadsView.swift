@@ -25,18 +25,19 @@ struct DownloadsRootContent: View {
     @State private var isShowingQueue = false
 
     var body: some View {
+        let items = downloadedItems
         ZStack {
             Color.ithacaBackground.ignoresSafeArea()
 
             VStack(spacing: 16) {
-                if downloadedItems.isEmpty {
+                if items.isEmpty {
                     if offlinePlaybackSyncManager.pendingSyncCount > 0 {
                         pendingSyncBanner
                     }
 
                     emptyDownloadsState
                 } else {
-                    downloadsGrid
+                    downloadsGrid(items)
                 }
             }
             .padding(.top, 12)
@@ -72,9 +73,9 @@ struct DownloadsRootContent: View {
             .sorted { $0.sortTitle.localizedStandardCompare($1.sortTitle) == .orderedAscending }
     }
 
-    private var downloadsGrid: some View {
+    private func downloadsGrid(_ items: [DownloadedLibraryItem]) -> some View {
         DownloadsPosterGrid(
-            items: downloadedItems,
+            items: items,
             header: offlinePlaybackSyncManager.pendingSyncCount > 0 ? AnyView(pendingSyncBanner) : nil
         ) { width, item in
             let state = downloadManager.downloadState(for: item.scope)

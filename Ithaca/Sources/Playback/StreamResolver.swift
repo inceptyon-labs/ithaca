@@ -275,8 +275,8 @@ enum StreamResolver {
 
     /// Subtitle codecs Plex can convert to WebVTT HLS segments without touching
     /// the video. Bitmap subtitles (PGS, VobSub) would be burned in — a video
-    /// re-encode — and styled ASS/SSA would lose its styling, so both keep the
-    /// VLCKit direct-play path.
+    /// re-encode — so they keep the VLCKit direct-play path. ASS/SSA depends
+    /// on the video, see `canRideRemux`.
     private static let remuxTextSubtitleCodecs: Set<String> = [
         "srt", "subrip", "vtt", "webvtt", "mov_text", "tx3g",
     ]
@@ -337,7 +337,7 @@ enum StreamResolver {
                     && losesSurroundOnVLCKit(audioStream, vlcKitOutputsMultichannel: vlcKitOutputsMultichannel)) else {
             return "audio track is not Dolby Atmos\(platformSpatialAudioSuffix)"
         }
-        if let subtitleStream, !canRideRemux(subtitle: subtitleStream) {
+        if let subtitleStream, !canRideRemux(subtitle: subtitleStream, with: media.parts.flatMap(\.streams)) {
             return "subtitle \(subtitleStream.codec?.uppercased() ?? "?") cannot ride the remux"
         }
         return nil
@@ -373,7 +373,7 @@ enum StreamResolver {
             return "video codec is not HEVC"
         }
         guard displaySupportsHDR else { return "Dolby Vision on a display without HDR playback" }
-        if let subtitleStream, !canRideRemux(subtitle: subtitleStream) {
+        if let subtitleStream, !canRideRemux(subtitle: subtitleStream, with: media.parts.flatMap(\.streams)) {
             return "subtitle \(subtitleStream.codec?.uppercased() ?? "?") cannot ride the remux"
         }
         return nil
@@ -416,7 +416,7 @@ enum StreamResolver {
         if let audioStream, !canCopyIntoRemux(audio: audioStream) {
             return "audio \(audioStream.codec?.uppercased() ?? "?") would need conversion"
         }
-        if let subtitleStream, !canRideRemux(subtitle: subtitleStream) {
+        if let subtitleStream, !canRideRemux(subtitle: subtitleStream, with: media.parts.flatMap(\.streams)) {
             return "subtitle \(subtitleStream.codec?.uppercased() ?? "?") cannot ride the remux"
         }
         return nil
@@ -533,8 +533,16 @@ enum StreamResolver {
             .convertedToProfile81()
     }
 
-    static func canRideRemux(subtitle stream: PlexStream) -> Bool {
-        remuxTextSubtitleCodecs.contains(stream.codec?.lowercased() ?? "")
+    /// ASS/SSA loses its fonts, colors and positions as WebVTT, and AVPlayer
+    /// cannot draw it, so it rides only when `streams` has HDR or Dolby Vision
+    /// video: VLCKit would show that in SDR, and the picture wins over the
+    /// styling. With SDR video VLCKit keeps the styling.
+    static func canRideRemux(subtitle stream: PlexStream, with streams: [PlexStream]) -> Bool {
+        let codec = stream.codec?.lowercased() ?? ""
+        if remuxTextSubtitleCodecs.contains(codec) { return true }
+        return ["ass", "ssa"].contains(codec) && streams.contains {
+            isRemuxableHDRVideo($0) || ($0.streamType == .video && $0.doviProfile == 5)
+        }
     }
 
     /// An image subtitle Ithaca draws over an AVPlayer remux itself, reading

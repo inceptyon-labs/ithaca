@@ -212,7 +212,7 @@ private final class HLSUpstreamLoads: NSObject, URLSessionDataDelegate, @uncheck
 /// retries the same remux without conversion (docs/playback.md →
 /// "Dolby Vision 7 (on-device 8.1 conversion)").
 ///
-/// Only reachable from this device (loopback interface, local-only), only
+/// Only reachable from this device (bound to 127.0.0.1), only
 /// under a random per-session path token, and only relays URLs on the
 /// master playlist's own origin.
 final class DolbyVision7HLSProxy: @unchecked Sendable {
@@ -351,8 +351,10 @@ final class DolbyVision7HLSProxy: @unchecked Sendable {
 
     private func startListener(on requestedPort: NWEndpoint.Port) async throws -> NWEndpoint.Port {
         let parameters = NWParameters.tcp
+        // The bind to 127.0.0.1 below is what keeps other devices out. Not
+        // `acceptLocalOnly`: with it, the OS 27 simulators reset every
+        // connection, this app's own included.
         parameters.requiredInterfaceType = .loopback
-        parameters.acceptLocalOnly = true
         parameters.allowLocalEndpointReuse = true
         parameters.requiredLocalEndpoint = .hostPort(host: .ipv4(.loopback), port: requestedPort)
         let listener = try NWListener(using: parameters)
@@ -698,7 +700,6 @@ final class DolbyVision7HLSProxy: @unchecked Sendable {
         guard masterText.contains("#EXT-X-STREAM-INF") else {
             throw DolbyVision7ConversionError.unsupportedPlaylist("no variant in the master playlist")
         }
-        let master = try rewrittenPlaylist(masterText, baseURL: upstreamMasterURL)
 
         guard let variantURL = Self.firstVariantURL(in: masterText, baseURL: upstreamMasterURL),
               isSameOrigin(variantURL) else {
@@ -713,9 +714,14 @@ final class DolbyVision7HLSProxy: @unchecked Sendable {
         guard let initID = lock.withLock({ initURLsByID.keys.min() }) else {
             throw DolbyVision7ConversionError.unsupportedPlaylist("init segment is not on the server")
         }
-        if case let .upstreamStatus(status) = try await initSegment(id: initID) {
+        let codecs: String?
+        switch try await initSegment(id: initID) {
+        case let .upstreamStatus(status):
             throw DolbyVision7ConversionError.proxyUnavailable("init segment returned HTTP \(status)")
+        case let .converted(segment):
+            codecs = try DolbyVision7InitRewriter.codecs(of: segment.data)
         }
+        let master = try rewrittenPlaylist(masterText, baseURL: upstreamMasterURL, missingCodecs: codecs)
 
         lock.withLock { masterPlaylist = Data(master.utf8) }
     }
@@ -742,12 +748,18 @@ final class DolbyVision7HLSProxy: @unchecked Sendable {
     /// onto the proxy: anything it cannot route there throws
     /// `.unsupportedPlaylist`. Only rendition playlists and map-less
     /// (WebVTT) segments may stay on the server.
-    private func rewrittenPlaylist(_ text: String, baseURL: URL, isVideo: Bool = false) throws -> String {
+    private func rewrittenPlaylist(
+        _ text: String,
+        baseURL: URL,
+        isVideo: Bool = false,
+        missingCodecs: String? = nil
+    ) throws -> String {
         try DolbyVision7PlaylistRewriter.rewrite(
             text,
             baseURL: baseURL,
             target: target,
             requiresInitSegment: isVideo,
+            missingCodecs: missingCodecs,
             mapper: .init(
                 playlist: { [self] upstream, isVideo in
                     if let url = proxyURL(upstream, route: isVideo ? "v" : "p", fileExtension: "m3u8") {

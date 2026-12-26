@@ -297,16 +297,15 @@ struct LibraryRecommendationEngine {
         itemsPerShelf: Int,
         preferServerGenreFilter: Bool
     ) async throws -> [PlexItem] {
+        // The server's filter sees every title's genres, so a short answer is
+        // all there is. The local scan asks about each title and is only for a
+        // library without a genre list.
         if preferServerGenreFilter, let genreValue = genre.value {
-            let serverFilteredCandidates = try await loadServerFilteredCandidates(
+            return try await loadServerFilteredCandidates(
                 for: genreValue,
                 usedTitles: usedTitles,
                 itemsPerShelf: itemsPerShelf
             )
-
-            if serverFilteredCandidates.count >= min(2, itemsPerShelf) {
-                return serverFilteredCandidates
-            }
         }
 
         return try await loadLocallyFilteredCandidates(
@@ -361,9 +360,8 @@ struct LibraryRecommendationEngine {
                 pool.append(item)
             }
 
-            if pool.count >= desiredPoolSize || items.count < pageSize {
-                break
-            }
+            // A short page doesn't end it: the last one can come up first.
+            if pool.count >= desiredPoolSize { break }
         }
 
         return Array(
@@ -420,9 +418,8 @@ struct LibraryRecommendationEngine {
                 pool.append(item)
             }
 
-            if pool.count >= desiredPoolSize || items.count < pageSize {
-                break
-            }
+            // As above, a short page doesn't end it.
+            if pool.count >= desiredPoolSize { break }
         }
 
         return Array(

@@ -121,6 +121,11 @@ final class DownloadManager {
     @ObservationIgnored private var queueTask: Task<Void, Never>?
     @ObservationIgnored private var lastProgressPersistDates: [String: Date] = [:]
     @ObservationIgnored private var speedEstimates: [String: SmoothedDownloadSpeed] = [:]
+    /// Decoded show metadata for `downloadedShows`, which the Downloads screen
+    /// reads on every progress event. An entry goes when its file is written
+    /// again, all of them when downloads are deleted. A missing file is not
+    /// remembered: it can still be moved into place.
+    @ObservationIgnored private var downloadedShowDetails: [String: PlexMediaDetails] = [:]
     @ObservationIgnored private lazy var transferController = DownloadTransferController { [weak self] event in
         Task { @MainActor [weak self] in
             self?.handleTransferEvent(event)
@@ -324,7 +329,7 @@ final class DownloadManager {
             let showKey = showID.ratingKey
             // Every record in the group shares the server the key was grouped on.
             let serverID = first.serverID
-            let cachedShow = metadataCache.mediaDetails(
+            let cachedShow = cachedShowDetails(
                 accountProfileID: accountProfileID,
                 serverID: serverID,
                 ratingKey: showKey
@@ -341,6 +346,26 @@ final class DownloadManager {
             )
         }
         .sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
+    }
+
+    private static func showDetailsKey(accountProfileID: String, serverID: String, ratingKey: String) -> String {
+        "\(accountProfileID)|\(serverID)|\(ratingKey)"
+    }
+
+    private func cachedShowDetails(
+        accountProfileID: String,
+        serverID: String,
+        ratingKey: String
+    ) -> PlexMediaDetails? {
+        let key = Self.showDetailsKey(accountProfileID: accountProfileID, serverID: serverID, ratingKey: ratingKey)
+        if let known = downloadedShowDetails[key] { return known }
+        let details = metadataCache.mediaDetails(
+            accountProfileID: accountProfileID,
+            serverID: serverID,
+            ratingKey: ratingKey
+        )
+        downloadedShowDetails[key] = details
+        return details
     }
 
     /// The record for one item.
@@ -869,6 +894,7 @@ final class DownloadManager {
         if removesSharedCaches {
             fileStore.deleteSharedCaches()
         }
+        downloadedShowDetails = [:]
         storageRevision += 1
     }
 
@@ -1601,6 +1627,11 @@ final class DownloadManager {
             serverID: serverID,
             endpoint: PlexMetadataCache.metadataEndpoint(ratingKey)
         )
+        downloadedShowDetails.removeValue(forKey: Self.showDetailsKey(
+            accountProfileID: accountProfileID,
+            serverID: serverID,
+            ratingKey: ratingKey
+        ))
         let response = try await plexService.decodeJSONInBackground(
             MetadataResponse<PlexMediaDetails>.self,
             from: data,
@@ -2437,6 +2468,7 @@ final class DownloadManager {
             completion?()
             return
         }
+        downloadedShowDetails = [:]
 
         for record in recordsToDelete {
             deletingDownloadIDs.insert(record.globalKey)

@@ -708,6 +708,8 @@ extension PlexService {
             if let subtitleStreamID {
                 items.append(URLQueryItem(name: "subtitleStreamID", value: String(subtitleStreamID)))
                 items.append(URLQueryItem(name: "subtitles", value: "auto"))
+                // Without this Plex burns ASS in instead of converting it.
+                items.append(URLQueryItem(name: "advancedSubtitles", value: "text"))
             } else {
                 items.append(URLQueryItem(name: "subtitles", value: "none"))
             }
@@ -814,7 +816,11 @@ private extension PlexService {
                     "add-transcode-target-audio-codec(type=videoProfile&context=streaming&protocol=hls&audioCodec=ac3)"
                 )
             }
-            let maxEAC3Channels = convertsAudio ? 8 : 6
+            // Plex reports DD+ Atmos with height or rear channels in its bed
+            // as 8 channels. The fMP4 remux carries it; a limit of 6 made
+            // Plex convert it, which declined the whole remux.
+            var maxEAC3Channels = 6
+            if case .spatialAudioRemux = mode { maxEAC3Channels = 8 }
             clauses.append(
                 "add-limitation(scope=videoAudioCodec&scopeName=eac3&type=upperBound&name=audio.channels&value=\(maxEAC3Channels)&replace=true)"
             )

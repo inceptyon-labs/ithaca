@@ -37,7 +37,7 @@ xcodegen generate
 open Ithaca.xcodeproj
 ```
 
-The default VLCKit is VideoLAN's stock 3.7.3, which can't decode TrueHD, so Plex converts TrueHD audio. The App Store version uses Ithaca's own VLCKit build with the TrueHD decoder turned on; its patches and build script are in [inceptyon-labs/ithaca-vlckit](https://github.com/inceptyon-labs/ithaca-vlckit) and in `ci_scripts/`. Read "Dolby TrueHD decoding" in [`docs/playback.md`](docs/playback.md) before shipping it.
+The default VLCKit is VideoLAN's stock build (3.7.5 on iOS, 3.7.3 on tvOS), which can't decode TrueHD, so Plex converts TrueHD audio. VideoLAN hasn't released a newer tvOS build, so the stock Apple TV one lacks the [September 2026 VLC security fixes](https://www.videolan.org/security/sb-vlc3024.html); Ithaca's own build has them. The App Store version uses Ithaca's own VLCKit build with the TrueHD decoder turned on; its patches and build script are in [inceptyon-labs/ithaca-vlckit](https://github.com/inceptyon-labs/ithaca-vlckit) and in `ci_scripts/`. Read "Dolby TrueHD decoding" in [`docs/playback.md`](docs/playback.md) before shipping it.
 
 ```bash
 ./ci_scripts/build_vlckit.sh          # about an hour per platform

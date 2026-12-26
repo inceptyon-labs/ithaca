@@ -314,8 +314,13 @@ so the whole live HUD is derived from one instant.
   and the enhanced-subtitle VLCKit preference no longer vetoes the remux.
   The auto-selected subtitle, if any, must be text (SRT/WebVTT/mov_text) or
   a PGS track Ithaca draws itself (see "Image Subtitles Over A Remux"): any
-  other bitmap subtitle would be burned in (a video re-encode) and ASS would lose
-  styling. HDR video additionally needs `AVPlayer.eligibleForHDRPlayback`:
+  other bitmap subtitle would be burned in (a video re-encode). ASS/SSA rides
+  only with HDR or Dolby Vision video (`StreamResolver.canRideRemux`): AVPlayer
+  cannot draw it, so Plex converts it to WebVTT without its fonts, colors and
+  positions, and the picture wins. With SDR video it stays on VLCKit, styled.
+  The conversion needs `advancedSubtitles=text`; without it PMS burns ASS in,
+  re-encoding the video. Verified 2026-12-26 on an iPhone 18 Pro Max with a
+  Dolby Vision 8.1 file, 8-channel E-AC-3 Atmos and an ASS subtitle. HDR video additionally needs `AVPlayer.eligibleForHDRPlayback`:
   Plex declares the remux's only variant `VIDEO-RANGE=PQ`, AVFoundation
   refuses it on an SDR display (`AVErrorNoCompatibleAlternatesForExternalDisplay`,
   e.g. every simulator) and rejects it with CoreMedia -12927 if the attribute
@@ -333,6 +338,10 @@ so the whole live HUD is derived from one instant.
   audio `copy`, and any subtitle `segments-subs`
   (`TranscodeStreamDecisions.isLosslessRemux`); anything else stops the Plex
   session and keeps plain direct play. It never lowers quality.
+- The remux request accepts E-AC-3 up to 8 channels. Plex reports DD+ Atmos
+  with height or rear channels in its bed as 8, and with a limit of 6 it
+  converted that audio to AAC, so the remux was declined and the file played on
+  VLCKit without HDR or Atmos (seen 2026-12-26 on PMS 1.43.6).
 - Atmos signaling (`Playback/RemuxHLSLoader.swift`): Plex's fMP4 muxer writes a
   13-byte `dec3` box without `flag_ec3_extension_type_a`/complexity index, so
   AVFoundation sees plain 5.1 E-AC-3 (no `ec+3` layer in the format list).
@@ -585,8 +594,9 @@ so the whole live HUD is derived from one instant.
   `RemuxHLSLoader` (`usesRemuxHLSLoader` is false with a conversion) and
   hands AVPlayer `http://127.0.0.1:<port>/<token>/master.m3u8`:
   - Proxy (`Playback/DolbyVision7/DolbyVision7HLSProxy.swift`,
-    `HLSProxyHTTP.swift`): Network.framework listener bound to the loopback
-    interface, local-only, random 128-bit path token (wrong token → 403),
+    `HLSProxyHTTP.swift`): Network.framework listener bound to 127.0.0.1
+    (never with `acceptLocalOnly`: with it the OS 27 simulators reset every
+    connection), random 128-bit path token (wrong token → 403),
     every relayed URL must share the master playlist's scheme/host/port
     (→ 403, never an open relay). GET/HEAD, single byte ranges (206/416),
     `Connection: close`, `Cache-Control: no-store`. Routes: `master.m3u8`
@@ -619,7 +629,10 @@ so the whole live HUD is derived from one instant.
     without the token cannot pile them up or lock AVPlayer out (its heads
     arrive immediately).
   - Playlists (`DolbyVision7PlaylistRewriter`): `SUPPLEMENTAL-CODECS=
-    "dvh1.08.LL/db1p"`, `VIDEO-RANGE=PQ`, level cap as for DV8; I-frame
+    "dvh1.08.LL/db1p"`, `VIDEO-RANGE=PQ`, level cap as for DV8; a variant
+    without `CODECS` (what PMS 1.43.6 writes for every remux checked on
+    2026-12-26) gets it from the converted init segment
+    (`DolbyVision7InitRewriter.codecs`); I-frame
     playlists dropped; WebVTT renditions (no `EXT-X-MAP`) keep their segment
     URLs on the server. Video is strict: a variant playlist without
     `EXT-X-MAP`, a segment ahead of the first `EXT-X-MAP` of any fMP4
@@ -644,6 +657,11 @@ so the whole live HUD is derived from one instant.
   video rewrite AVPlayer will get (fMP4 throughout, no byte ranges or
   encryption, everything on the server), and the init segment converts.
   Segment 0 is not prefetched.
+- Verified 2026-12-26 with a FEL sample + E-AC-3 through PMS 1.43.6: every
+  converted sample carries an 8.1 RPU and no enhancement layer, and AVPlayer
+  on an HDR Mac plays and seeks it. The same file played converted to its end
+  in Ithaca on an iPhone 18 Pro Max, without a fallback. Not yet verified: the
+  Dolby Vision badge on an Apple TV, and MEL.
 - Fallback ladder:
   1. Preflight failure fails the load; a segment that cannot be converted, a
      video segment with samples but no RPU, or a listener that dies twice
@@ -1563,8 +1581,8 @@ so the whole live HUD is derived from one instant.
   the vout re-showing one picture every 80 ms while the decoder keeps posting.
   After 5 s of advancing playback with the count flat (playing, no seek in
   flight, app active, a track with moving pictures) it logs one error line and
-  recovers at most twice per load, 5 s apart: a relayout of the video view,
-  then the stall-recovery reopen.
+  recovers at most twice per load, 5 s apart: on tvOS a relayout of the video
+  view, then the stall-recovery reopen; on iOS the reopen both times.
 - iOS VLCKit has extra drawable and video-output refresh behavior and hosts the
   native PiP pipeline (see Picture in Picture); tvOS uses a simpler drawable host.
   On tvOS the engine lays libvlc's GL view out again
@@ -1572,7 +1590,7 @@ so the whole live HUD is derived from one instant.
   and when a display-mode switch ends (`AVDisplayManagerModeSwitchEnd`):
   `ios.m` rebuilds its render buffers only from `layoutSubviews`, and a
   rebuild that fails clears the request, leaving the picture stuck until the
-  next layout. The iOS host keeps it a no-op.
+  next layout. iOS has no such relayout.
 - Subtitle styling is centralized in `PlaybackSubtitleStyle`; avoid separate
   magic numbers per engine unless there is a platform reason. Engines get the
   whole `SubtitleStyle` (`applySubtitleStyle`). AVPlayer turns it into one
@@ -2265,7 +2283,10 @@ so the whole live HUD is derived from one instant.
   `Playback/DolbyVision7/`, RPU conversion in `Native/IthacaDovi` (Rust,
   libdovi) behind `DoviBridge.swift` (tests:
   `IthacaTests/DolbyVision7*Tests.swift`, `IthacaTests/DoviBridgeTests.swift`).
-- Session orchestration: `PlaybackCoordinator+Session.swift`; timeline:
+- Session orchestration: `PlaybackCoordinator+Session.swift`; how a new session
+  streams (AirPlay, Dolby Vision 5, remux, direct play):
+  `PlaybackCoordinator+Delivery.swift` (tests:
+  `IthacaTests/PlaybackSessionStartTests.swift`); timeline:
   `PlaybackCoordinator+Timeline.swift`; Up Next: `PlaybackCoordinator+UpNext.swift`.
 - Display mode matching (tvOS): `Features/Player/DisplayModeMatcher.swift`,
   applied and reset from `PlaybackCoordinator+Session.swift`.

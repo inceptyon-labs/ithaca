@@ -291,6 +291,7 @@ struct TrueHDAudioRoutingTests {
         #expect(query["directStreamAudio"] == "0")
         #expect(query["audioStreamID"] == "2")
         #expect(query["subtitles"] == "auto")
+        #expect(query["advancedSubtitles"] == "text")
         #expect(query["maxVideoBitrate"] == nil)
         let profile = query["X-Plex-Client-Profile-Extra"] ?? ""
         #expect(profile.contains("container=mp4&videoCodec=hevc,h264&audioCodec=flac,eac3)"))
@@ -299,6 +300,20 @@ struct TrueHDAudioRoutingTests {
         #expect(!profile.contains("audioCodec=ac3"))
         #expect(!profile.contains("audioCodec=aac"))
         #expect(!profile.contains("container=mpegts"))
+    }
+
+    @Test("Plex may copy 8-channel E-AC-3 into the remux; other server streams stay at 6")
+    func copiedEAC3ChannelLimit() {
+        func profile(_ mode: PlexService.TranscodeDeliveryMode) -> String {
+            PlexService().transcodeQueryItems(
+                ratingKey: "1", mediaIndex: 0, sourcePath: nil, mode: mode,
+                sessionIdentifier: "session", transcodeSessionID: "transcode",
+                audioStreamID: 2, subtitleStreamID: nil, token: nil
+            ).first { $0.name == "X-Plex-Client-Profile-Extra" }?.value ?? ""
+        }
+        let limit = "scopeName=eac3&type=upperBound&name=audio.channels&value="
+        #expect(profile(.spatialAudioRemux(convertsAudio: false)).contains(limit + "8"))
+        #expect(profile(.directStreamFallback).contains(limit + "6"))
     }
 
     @Test(arguments: [6, 8])

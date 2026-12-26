@@ -12,6 +12,7 @@ set -e
 #   --preflight  run the release checks below and exit; archives and uploads nothing.
 #
 # Preflight (refuses to continue): a clean git tree; the App Store Connect key; the App Store Connect app record;
+# IthacaDovi built from this checkout's source (rebuilt when it isn't);
 # and VLCKit in Frameworks/ being Ithaca's own TrueHD build, not VideoLAN's stock one (see docs/development-workflow.md).
 # A menu bumps the build number (always) and MARKETING_VERSION (patch, minor or major) in project.yml; both apps share them.
 # Signing is automatic (-allowProvisioningUpdates) with the API key flags in .asc.local; scripts/ExportOptions.plist
@@ -33,8 +34,8 @@ STOCK_CACHE="$ROOT/.build/release/vlckit-stock"
 # ─── VLCKit: the TrueHD build ────────────────────────────────────────
 # Releases ship Ithaca's own VLCKit (build_vlckit.sh: ffmpeg's TrueHD/MLP decoders on; docs/playback.md → "Dolby
 # TrueHD decoding"). Each framework's install marker must name the version install_vlckit.sh pins (VLCKIT_VERSION),
-# and each device binary's Mach-O UUID must differ from the one in VideoLAN's pinned stock archive, so a stale marker
-# can't pass for it. The stock UUIDs are cached in .build/release after one verified download; later runs are offline.
+# so must the build stamp inside each device framework, and each device binary's Mach-O UUID must differ from the one in
+# VideoLAN's pinned stock archive, so a stale marker can't pass for it. The stock UUIDs are cached in .build/release after one verified download; later runs are offline.
 install_pin() { sed -n "s/^$1=\"\(.*\)\"/\1/p" ci_scripts/install_vlckit.sh | head -1; }
 binary_uuid() { xcrun dwarfdump --uuid "$1" 2>/dev/null | awk '/\(arm64\)/ {print $2}' | head -1; }
 
@@ -68,7 +69,7 @@ stock_uuid() {
 
 # check_truehd_vlckit: 0 when both installed frameworks are Ithaca's TrueHD build, 1 with the reason printed.
 check_truehd_vlckit() {
-    local ok=0 plat name slice stock installed marker wanted
+    local ok=0 plat name slice stock installed marker stamp wanted
     wanted=$(install_pin VLCKIT_VERSION)
     for plat in ios tvos; do
         if [ "$plat" = ios ]; then name=MobileVLCKit; slice=ios-arm64; else name=TVVLCKit; slice=tvos-arm64; fi
@@ -77,11 +78,14 @@ check_truehd_vlckit() {
             echo "    $name: no binary at Frameworks/$name.xcframework/$slice"; ok=1; continue
         fi
         marker=$(cat "Frameworks/$name.xcframework/vlckit-installed.txt" 2>/dev/null)
+        stamp=$(/usr/libexec/PlistBuddy -c "Print :IthacaVLCKitBuild" "Frameworks/$name.xcframework/$slice/$name.framework/Info.plist" 2>/dev/null)
         stock=$(stock_uuid "$plat") || { echo "    $name: could not read the stock UUID"; ok=1; continue; }
         if [ "$installed" = "$stock" ]; then
             echo "    $name: VideoLAN's stock build (UUID $installed), which has no TrueHD decoder"; ok=1
         elif [ "$marker" != "$wanted" ]; then
             echo "    $name: installed as '${marker:-unknown}', not $wanted"; ok=1
+        elif [ "$stamp" != "$wanted" ]; then
+            echo "    $name: the framework itself is stamped '${stamp:-nothing}', not $wanted"; ok=1
         else
             echo "    $name: $wanted with TrueHD (UUID $installed)"
         fi
@@ -111,6 +115,8 @@ release_preflight() {
     fi
     echo -e "${BLUE}VLCKit in Frameworks/ must be Ithaca's TrueHD build...${NC}"
     if check_truehd_vlckit; then echo -e "${GREEN}✓ VLCKit has TrueHD${NC}"; else echo -e "${RED}✗ VLCKit is not Ithaca's TrueHD build${NC}"; fail=1; fi
+    echo -e "${BLUE}IthacaDovi in Frameworks/ must be built from this checkout (rebuilt if it isn't)...${NC}"
+    if ci_scripts/install_ithaca_dovi.sh; then echo -e "${GREEN}✓ IthacaDovi matches its source${NC}"; else echo -e "${RED}✗ IthacaDovi could not be built${NC}"; fail=1; fi
     command -v node >/dev/null 2>&1 && { node scripts/asc.mjs check || fail=1; }
     return $fail
 }
