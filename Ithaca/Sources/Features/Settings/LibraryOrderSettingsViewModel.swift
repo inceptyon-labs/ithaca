@@ -72,18 +72,32 @@ final class LibraryOrderSettingsViewModel {
         isLoading = false
     }
 
-    /// Rebuilds the list when a server connected or dropped out, or the
-    /// profile changed, after the list was read. Skipped while an edit is
-    /// waiting or being written; that write's own settle picks the change up.
+    /// Rebuilds the list when a server connected or dropped out, the profile
+    /// changed, or the account order became readable, after the list was read.
+    /// Skipped while an edit is waiting or being written; that write's own
+    /// settle picks the change up.
     func refreshIfServersChanged() {
         guard !isLoading, pendingEdit == nil, writesInFlight == 0 else { return }
         let listedServerIDs = Set(libraries.compactMap(\.serverID))
         guard listedServerIDs != plexService.libraryOrder.machineIdentifiers
             || listProfileID != plexService.activeProfileID else { return }
+        // This account's list was built from its real order and stays safe to
+        // edit: a write leaves servers that are not in it alone.
+        guard plexService.libraryOrder.isOrderReadable
+            || listProfileID != plexService.activeProfileID else { return }
         showStoredOrder()
     }
 
+    /// Shows the load error instead of a list when the account order is not
+    /// readable (see `LibraryOrderStore.isOrderReadable`).
     private func showStoredOrder() {
+        guard plexService.libraryOrder.isOrderReadable else {
+            libraries = []
+            hiddenIDs = []
+            error = Self.loadErrorMessage
+            return
+        }
+        error = nil
         let hidden = plexService.libraryOrder.hiddenSectionIdentities
         let ordered = plexService.libraryOrder.orderedSections
         libraries = ordered.filter { !hidden.contains($0.id) } + ordered.filter { hidden.contains($0.id) }

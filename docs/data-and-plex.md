@@ -495,6 +495,11 @@ Traps:
   Fall back to server order and keep browsing usable. An `experience` setting that
   exists but cannot be parsed is an error (`orderUnavailable`, and writes are
   refused): treating it as empty would let the next reorder replace the blob.
+- Never let the user edit a list built while the order was unreadable. The write
+  re-reads the blob, so a plex.tv read that failed when the editor opened and works
+  again at write time would replace the real order with plain server order and show
+  every hidden library. The editor lists libraries only while
+  `LibraryOrderStore.isOrderReadable`.
 - Last writer wins. Re-read the blob immediately before every write; never write
   from cache.
 - Decode the blob into `IthacaJSONValue`, not a strict `Codable` struct: unknown keys

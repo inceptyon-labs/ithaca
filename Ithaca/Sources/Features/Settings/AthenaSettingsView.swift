@@ -20,7 +20,7 @@ struct AthenaSettingsView: View {
     private static let footer = "\(about) Set it up from [\(repo)](https://\(repo)). \(finding)"
     #endif
 
-    private static let consentFooter = "On, what you type in Describe It, the titles in your library that fit and your sign-in for Athena's Plex server (it works on that server only) go to this Athena, which passes the request to Anthropic's Claude. Off, Describe It runs on this device."
+    private static let consentFooter = "On, what you type in Describe It, the titles in your library that fit, what you've watched and rated, and your sign-in for Athena's Plex server (if you own that server, your Plex account sign-in) go to this Athena, which passes the request to Anthropic's Claude. Off, Describe It runs on this device."
 
     private var usesAthena: Binding<Bool> {
         Binding(

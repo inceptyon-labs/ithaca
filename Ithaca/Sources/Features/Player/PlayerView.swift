@@ -1410,12 +1410,21 @@ private struct PlayerTapInteractionOverlay: UIViewRepresentable {
         view.addInteraction(pointerInteraction)
         context.coordinator.pointerInteraction = pointerInteraction
 
-        context.coordinator.sync(with: self)
+        view.accessibilityLabel = "Show playback controls"
+        view.accessibilityTraits = .button
+        view.onAccessibilityActivate = { [weak coordinator = context.coordinator] in
+            coordinator?.revealControls()
+        }
+
+        updateUIView(view, context: context)
         return view
     }
 
     func updateUIView(_ uiView: PlayerTapInteractionView, context: Context) {
         context.coordinator.sync(with: self)
+        // VoiceOver can't use the tap gesture, so while the controls are hidden
+        // the surface is a button that brings them back.
+        uiView.isAccessibilityElement = !showsControls
     }
 
     @MainActor
@@ -1564,6 +1573,11 @@ private struct PlayerTapInteractionOverlay: UIViewRepresentable {
             )
         }
 
+        func revealControls() {
+            guard !controlsAreVisible else { return }
+            toggleControls()
+        }
+
         private func toggleControls() {
             parent.onToggleControls()
             controlsAreVisible.toggle()
@@ -1620,7 +1634,15 @@ private struct PlayerTapInteractionOverlay: UIViewRepresentable {
     }
 }
 
-private final class PlayerTapInteractionView: UIView {}
+private final class PlayerTapInteractionView: UIView {
+    var onAccessibilityActivate: (() -> Void)?
+
+    override func accessibilityActivate() -> Bool {
+        guard let onAccessibilityActivate else { return false }
+        onAccessibilityActivate()
+        return true
+    }
+}
 
 private struct PlayerKeyboardShortcutBridge: UIViewRepresentable {
     var isEnabled: Bool

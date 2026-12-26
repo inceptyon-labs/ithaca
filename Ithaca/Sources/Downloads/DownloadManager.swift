@@ -1,7 +1,13 @@
 import Foundation
 import Network
 import Observation
+import OSLog
 import UIKit
+
+private let downloadLogger = Logger(
+    subsystem: Bundle.main.bundleIdentifier ?? "Ithaca",
+    category: "DownloadManager"
+)
 
 private enum DownloadManagerError: LocalizedError {
     case insufficientStorage(requiredBytes: Int64, availableBytes: Int64, reserveBytes: Int64)
@@ -97,6 +103,8 @@ final class DownloadManager {
     /// before the first unlock). Until it loads nothing is saved, no transfer
     /// is reconciled and the queue does not run.
     @ObservationIgnored private var isStateLoaded = false
+    /// The last save of `downloads.json` failed, so the file is behind memory.
+    @ObservationIgnored private var hasUnsavedState = false
     @ObservationIgnored private var stateLoadObservers: [NSObjectProtocol] = []
     @ObservationIgnored private var hasDeferredProfileActivation = false
     @ObservationIgnored private var pendingProfileSuspensionTaskIDs: Set<Int> = []
@@ -2482,7 +2490,19 @@ final class DownloadManager {
     private func persist() {
         // Never replace a state file that could not be read.
         guard isStateLoaded else { return }
-        try? fileStore.saveSnapshot(DownloadStoreSnapshot(records: storedRecords))
+        do {
+            try fileStore.saveSnapshot(DownloadStoreSnapshot(records: storedRecords))
+            hasUnsavedState = false
+        } catch {
+            hasUnsavedState = true
+            downloadLogger.error("Could not save the download list: \(error.localizedDescription, privacy: .public)")
+        }
+    }
+
+    /// Saves again after a failed save (a full disk), when no later change has.
+    func retryFailedSave() {
+        guard hasUnsavedState else { return }
+        persist()
     }
 }
 

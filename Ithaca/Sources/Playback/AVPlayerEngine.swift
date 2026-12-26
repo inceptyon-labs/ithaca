@@ -782,8 +782,18 @@ final class AVPlayerEngine: NSObject, PlaybackEngine {
             }
         case .waitingToPlayAtSpecifiedRate:
             isBuffering = true
-            if state != .paused {
-                state = hasReportedPlaybackEnded ? .stopped : state
+            if state == .paused {
+                // Resumed on an empty buffer: that is a stall, not a pause, so
+                // the spinner and stall recovery have to run. The player is
+                // asked again because a status from before the pause can arrive
+                // after it. Waiting for a SharePlay group stays paused, or
+                // recovery would reopen the stream while others catch up.
+                if player.timeControlStatus == .waitingToPlayAtSpecifiedRate,
+                   player.reasonForWaitingToPlay != .waitingForCoordinatedPlayback {
+                    state = isAwaitingStartSeek ? .loading : .playing
+                }
+            } else if hasReportedPlaybackEnded {
+                state = .stopped
             }
         @unknown default:
             break

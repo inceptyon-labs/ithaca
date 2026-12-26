@@ -1548,6 +1548,11 @@ so the whole live HUD is derived from one instant.
   observed position. Keep recovery behavior engine-specific. It reopens the
   stream playing, so the view model never runs it while paused, and the 12 s
   wait starts over on resume (AVPlayer's `isBuffering` survives a pause).
+  Resuming AVPlayer on an empty buffer goes to
+  `waitingToPlayAtSpecifiedRate`, never through `.playing`, so
+  `handleTimeControlStatus` moves `.paused` to `.playing` (`.loading` before
+  the start seek) there; left at `.paused`, neither the spinner nor recovery
+  would run. A SharePlay group wait stays `.paused`.
 - VLCKit also watches for a frozen picture while the clock and audio run
   (`watchPictureFreeze`; seen once on tvOS, cause unconfirmed), which the view
   model's stall recovery cannot see because the clock runs. The signal is
@@ -1860,6 +1865,9 @@ so the whole live HUD is derived from one instant.
   cancels its hide deadline. Resuming starts a fresh normal auto-hide window.
   There is no transient center play/pause badge on tvOS; the transport provides
   the feedback. Explicit HUD dismissal still works while paused.
+- With VoiceOver on, the iOS controls never auto-hide. Whenever they are hidden,
+  `PlayerTapInteractionView` is a "Show playback controls" button for assistive
+  technologies, which can't use its tap gesture.
 - With a mouse/trackpad (Mac or iPad), the system pointer hides together with the
   controls and returns the moment the pointer moves. The non-tvOS
   `PlayerTapInteractionOverlay` owns this: a `UIPointerInteraction` returns

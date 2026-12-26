@@ -921,7 +921,9 @@ in Ithaca. Read this with `docs/codebase-map.md`, `STYLE.md`, and `docs/data-and
   member's account.
 - A failed write reverts the list to `PlexService.libraryOrder.orderedSections` and
   shows an inline message; showing the rejected order would lie about what the other
-  Plex apps will do. A failed load shows `FeatureErrorView` with Retry.
+  Plex apps will do. A failed load shows `FeatureErrorView` with Retry, and so does an
+  account order plex.tv did not return (`LibraryOrderStore.isOrderReadable`), even
+  though Home and the Libraries tab keep working in plain server order.
 - The order is read and written through `PlexService`; the view model never talks to
   plex.tv itself. Entries for disabled servers, cloud providers, servers whose
   sections failed to load, and servers with no library in the list being written (one
@@ -1292,7 +1294,8 @@ in Ithaca. Read this with `docs/codebase-map.md`, `STYLE.md`, and `docs/data-and
   (`athenaConsent`). The consent belongs to the address it was given for
   (`athenaConsentAddress`, normalized by `AthenaClient`): a different Athena,
   typed, found or shared, is asked about again, and every consent text names
-  the Plex sign-in it sends. An `http://` Athena is used only while
+  the watch history and ratings and the Plex sign-in it sends, and says that for
+  a server the viewer owns this is their account sign-in. An `http://` Athena is used only while
   `ServerPool.isOnHomeNetwork` (a Plex server was reached on one of its LAN
   addresses since the last network change); elsewhere Describe It runs on the
   device and Settings says why. Every pick first asks `/healthz` which Plex server

@@ -496,6 +496,11 @@ extension PlayerViewModel {
         #if DEBUG
         if ScreenshotMode.keepsPlayerHUD { return false }
         #endif
+        #if !os(tvOS)
+        // VoiceOver needs longer than the deadline to move through the
+        // controls, and hidden controls are out of its reach.
+        if UIAccessibility.isVoiceOverRunning { return false }
+        #endif
         return showControls &&
             controlsAutoHideIsArmed &&
             !isScrubbing &&

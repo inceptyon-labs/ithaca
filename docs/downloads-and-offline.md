@@ -57,7 +57,10 @@ left in place: `decodeStateFile` throws and the owning manager starts empty with
 does not create the transfer session (so no background task is cancelled as
 unmatched) or run the queue, and `OfflinePlaybackSyncManager` does not sync. Both
 retry on `protectedDataDidBecomeAvailableNotification` and
-`didBecomeActiveNotification`, then run their normal launch steps. Delete All
+`didBecomeActiveNotification`, then run their normal launch steps. A failed save
+(a full disk) is logged as an error and tried again with the next change and when
+the app becomes active (`retryFailedSave`); if the app ends before one works, the
+file still holds the older state. Delete All
 drops only synced watch actions: pending ones stay and still sync. The removal bumps `storageRevision`,
 which `storageUsageBytes` reads, so Settings shows the freed space. It runs
 synchronously on the main actor right after those checks, and is skipped while a queue request is in

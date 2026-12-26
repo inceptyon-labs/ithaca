@@ -38,6 +38,9 @@ struct LibraryOrderSettingsView: View {
             .onChange(of: plexService.libraryOrder.machineIdentifiers) {
                 viewModel?.refreshIfServersChanged()
             }
+            .onChange(of: plexService.libraryOrder.isOrderReadable) {
+                viewModel?.refreshIfServersChanged()
+            }
             .onDisappear {
                 guard let viewModel else { return }
                 // The debounce may still be counting down; leaving the screen

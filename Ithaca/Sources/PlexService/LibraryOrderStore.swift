@@ -54,6 +54,16 @@ final class LibraryOrderStore {
     /// customized its order.
     private(set) var orderUnavailable = false
 
+    /// True once `pinnedSources` is what plex.tv holds for this account. False
+    /// after a failed read, and between `invalidate()` and the end of the next
+    /// load, when the libraries are listed in plain server order with nothing
+    /// hidden. The Library Order editor must not start from that list: its next
+    /// write would replace the account's real order and show every hidden
+    /// library.
+    var isOrderReadable: Bool {
+        cacheIdentity != nil && !orderUnavailable
+    }
+
     /// Machine identifiers of the servers that answered `/library/sections`
     /// **with at least one section**. Only these may have their pins rewritten.
     ///

@@ -30,6 +30,9 @@ final class OfflinePlaybackSyncManager {
     /// protection before the first unlock). Until it loads nothing is saved
     /// or synced.
     @ObservationIgnored private var isStateLoaded = false
+    /// The last save of `playback-sync.json` failed, so the file is behind
+    /// memory.
+    @ObservationIgnored private var hasUnsavedState = false
     @ObservationIgnored private var stateLoadObservers: [NSObjectProtocol] = []
     /// Called after a forced sync (launch, becoming active, Sync Watch Progress
     /// Now) and after any other sync that sent something, outside a profile
@@ -482,7 +485,19 @@ final class OfflinePlaybackSyncManager {
     private func persist() {
         // Never replace a state file that could not be read.
         guard isStateLoaded else { return }
-        try? store.saveSnapshot(OfflinePlaybackSyncSnapshot(actions: storedActions))
+        do {
+            try store.saveSnapshot(OfflinePlaybackSyncSnapshot(actions: storedActions))
+            hasUnsavedState = false
+        } catch {
+            hasUnsavedState = true
+            syncLogger.error("Could not save the pending watch states: \(error.localizedDescription, privacy: .public)")
+        }
+    }
+
+    /// Saves again after a failed save (a full disk), when no later change has.
+    func retryFailedSave() {
+        guard hasUnsavedState else { return }
+        persist()
     }
 
     private func shouldAttemptSync(_ action: OfflinePlaybackSyncAction, now: Date) -> Bool {

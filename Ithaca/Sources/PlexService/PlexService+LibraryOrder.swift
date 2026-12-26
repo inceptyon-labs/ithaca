@@ -12,7 +12,9 @@ import Foundation
 /// Read is best effort. A missing setting or a 404 means "this account never
 /// customized its order" and falls back to `/library/sections` order. A
 /// transport or auth failure, or an existing setting that cannot be parsed,
-/// sets `orderUnavailable` and blocks writes so the blob is never replaced.
+/// sets `orderUnavailable`: the Library Order editor then shows an error instead
+/// of a list (`LibraryOrderStore.isOrderReadable`), and a write whose own
+/// re-read fails throws, so the blob is never replaced.
 ///
 /// Both calls use a short per-request timeout instead of the session's 15s/30s
 /// default. Home and Libraries await the read before their first paint, and a
@@ -80,8 +82,8 @@ extension PlexService {
     }
 
     /// Re-reads the plex.tv blob only, leaving the cached sections alone. Used
-    /// when the Library Order screen opens and before every write, because
-    /// plex.tv is last-writer-wins and another client may have reordered since.
+    /// before every write, because plex.tv is last-writer-wins and another
+    /// client may have reordered since.
     /// Throws on a plex.tv failure.
     func refreshLibraryOrder() async throws {
         let identity = libraryOrderCacheIdentity
@@ -101,7 +103,8 @@ extension PlexService {
     /// write as hidden; any other section in `ordered` is written visible.
     /// A server with no section in `ordered` is
     /// left untouched. Writes are serialized; each one re-reads the blob first
-    /// and never writes from cache.
+    /// and never writes from cache. The caller must have built both from a
+    /// readable order (`LibraryOrderStore.isOrderReadable`).
     ///
     /// `profileID` is the profile the order was edited under. A write that
     /// runs after a Plex Home switch is dropped instead of landing in the
