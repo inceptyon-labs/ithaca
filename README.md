@@ -6,7 +6,7 @@
 
 A Plex app for Apple TV, iPhone and iPad, written in Swift and SwiftUI. It plays the original file from your Plex server, with Dolby Vision, Dolby Atmos and every subtitle track, and stays out of the way: no ads, no promoted shows, no tracking.
 
-Ithaca is coming to the App Store as **Ithaca for Plex**. Support and the privacy policy are at [inceptyon.io/ithaca](https://inceptyon.io/ithaca/support).
+Ithaca is on the App Store as [Ithaca for Plex](https://apps.apple.com/us/app/ithaca-for-plex/id6837716351). Support and the privacy policy are at [inceptyon.io/ithaca](https://inceptyon.io/ithaca/support).
 
 ## What it does
 
