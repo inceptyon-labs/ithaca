@@ -4,6 +4,12 @@ What changed in each App Store release of Ithaca. TestFlight builds in between a
 
 ## [Unreleased]
 
+## [1.0.5] - 2026-12-27
+
+### Fixed
+- Library Order can't overwrite an order it couldn't read, failed download and watch-state saves are retried, a stall during a paused resume shows loading, VoiceOver can bring the player controls back, and Athena's consent text names what it sends
+- HDR and Dolby Vision 7 titles with 8-channel Atmos or ASS subtitles stay on AVPlayer, genre shelves and download artwork stop going missing, a frozen iOS picture reopens, and VLCKit moves to 3.7.5 on iOS
+
 ## [1.0.4] - 2026-12-21
 
 ### Fixed

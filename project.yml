@@ -14,8 +14,8 @@ settings:
   base:
     SWIFT_VERSION: "6.0"
     GENERATE_INFOPLIST_FILE: true
-    MARKETING_VERSION: "1.0.4"
-    CURRENT_PROJECT_VERSION: "10"
+    MARKETING_VERSION: "1.0.5"
+    CURRENT_PROJECT_VERSION: "11"
 
 targets:
   Ithaca:
