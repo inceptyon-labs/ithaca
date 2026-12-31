@@ -7,7 +7,7 @@
 //     Waits for the iOS and tvOS builds with this build number to finish processing, sets "What to Test" on both,
 //     and makes sure the internal group "Inceptyon" exists with every build, so internal testers get each new build.
 //   asc.mjs release <version> <build> <whats-new.txt>
-//     For iOS and tvOS: finds or creates the version, attaches the build, sets What's New, and submits it for review,
+//     For iOS and tvOS: finds or creates the version, attaches the build, sets What's New and the marketing URL, and submits it for review,
 //     released automatically on approval. The first version only gets its build: it goes in from the version page,
 //     with the in-app purchases added there, and the command exits 3.
 import fs from "node:fs";
@@ -17,6 +17,7 @@ import path from "node:path";
 
 const BUNDLE_ID = "com.inceptyon.ithaca";
 const GROUP = "Inceptyon";
+const MARKETING_URL = "https://inceptyon.io/ithaca";
 const PLATFORMS = ["IOS", "TV_OS"];
 const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), "..");
 
@@ -116,7 +117,7 @@ async function release(version, build, file) {
       continue;
     }
     const loc = (await api("GET", `v1/appStoreVersions/${v.id}/appStoreVersionLocalizations`)).data.find((l) => l.attributes.locale === "en-US");
-    await api("PATCH", `v1/appStoreVersionLocalizations/${loc.id}`, { type: "appStoreVersionLocalizations", id: loc.id, attributes: { whatsNew } });
+    await api("PATCH", `v1/appStoreVersionLocalizations/${loc.id}`, { type: "appStoreVersionLocalizations", id: loc.id, attributes: { whatsNew, marketingUrl: MARKETING_URL } });
     await api("PATCH", `v1/appStoreVersions/${v.id}`, { type: "appStoreVersions", id: v.id, attributes: { releaseType: "AFTER_APPROVAL" } });
 
     const open = (await api("GET", `v1/reviewSubmissions?filter[app]=${app.id}&filter[platform]=${platform}&filter[state]=READY_FOR_REVIEW`)).data[0];
