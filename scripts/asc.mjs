@@ -9,7 +9,9 @@
 //   asc.mjs release <version> <build> <whats-new.txt>
 //     For iOS and tvOS: finds or creates the version, attaches the build, sets What's New and the marketing URL, and submits it for review,
 //     released automatically on approval. The first version only gets its build: it goes in from the version page,
-//     with the in-app purchases added there, and the command exits 3.
+//     with the in-app purchases added there, and the command exits 3. While another version of either platform is still
+//     in review or waiting to be released, App Store Connect won't take a new one, so this changes neither platform and
+//     stops (exit 4) with the command to run once that version is out.
 import fs from "node:fs";
 import os from "node:os";
 import crypto from "node:crypto";
@@ -98,10 +100,25 @@ async function testflight(build, file) {
   if (!testers.length) console.log("asc: add App Store Connect users to it in TestFlight to get the build on their devices");
 }
 
+// Versions past review and release; any other version holds up a new one.
+const OUT = ["READY_FOR_SALE", "READY_FOR_DISTRIBUTION", "REPLACED_WITH_NEW_VERSION", "REMOVED_FROM_SALE", "DEVELOPER_REMOVED_FROM_SALE"];
+
 async function release(version, build, file) {
   const app = (await findApp()) ?? fail(missing);
   const whatsNew = notes(file);
   let first = false;
+  // Both platforms are checked before either is touched, so the later command never meets one already in review.
+  for (const platform of PLATFORMS) {
+    const versions = (await api("GET", `v1/apps/${app.id}/appStoreVersions?filter[platform]=${platform}&limit=50`)).data;
+    const pending = !versions.some((x) => x.attributes.versionString === version) && versions.find((x) => !OUT.includes(x.attributes.appStoreState));
+    if (pending) {
+      const state = pending.attributes.appStoreState.toLowerCase().replaceAll("_", " ");
+      console.log(`asc: ${platform} ${pending.attributes.versionString} is ${state}, and App Store Connect takes one version at a time.`);
+      console.log(`asc: build ${build} is uploaded and on TestFlight. Once ${pending.attributes.versionString} is out, submit ${version} with:`);
+      console.log(`asc:   node scripts/asc.mjs release ${version} ${build} ${file}`);
+      process.exit(4);
+    }
+  }
   for (const platform of PLATFORMS) {
     const b = await processed(app, build, platform);
     const versions = (await api("GET", `v1/apps/${app.id}/appStoreVersions?filter[platform]=${platform}&limit=50`)).data;

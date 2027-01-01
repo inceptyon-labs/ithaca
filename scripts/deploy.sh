@@ -271,9 +271,9 @@ echo -e "${BLUE}[5/5] TestFlight${NC}"
 node scripts/asc.mjs testflight "$NEW_BUILD" "$NOTES"
 if [ "$LANE" = "release" ]; then
     echo -e "${BLUE}App Store review${NC}"
-    # 3: the first version, left for the version page.
+    # 3: the first version, left for the version page. 4: another version is still in review.
     set +e; node scripts/asc.mjs release "$VERSION" "$NEW_BUILD" "$WHATS_NEW"; status=$?; set -e
-    [ $status -eq 0 ] || [ $status -eq 3 ] || exit $status
+    [ $status -eq 0 ] || [ $status -eq 3 ] || [ $status -eq 4 ] || exit $status
 fi
 
 echo ""
