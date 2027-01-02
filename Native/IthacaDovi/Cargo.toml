@@ -11,7 +11,7 @@ description = "Ithaca's C ABI over the dolby_vision crate: Dolby Vision profile 
 crate-type = ["staticlib", "rlib"]
 
 [dependencies]
-dolby_vision = { version = "=3.4.0", default-features = false }
+dolby_vision = { version = "=3.5.0", default-features = false }
 
 # Panics stay `unwind` so every extern fn can catch them at the boundary.
 [profile.release]
